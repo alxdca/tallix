@@ -346,6 +346,20 @@ afterEach(() => {
 });
 
 describe('budget and year selection', () => {
+  it('reloads the selected budget totals when returning from Transactions', async () => {
+    const { container } = await renderApp();
+    await waitForText(container, 'Header 2026 remaining 2726');
+    click(container, 'Transactions');
+    await waitForText(container, 'Transactions 2026');
+
+    mockedApi.fetchBudgetSummary.mockResolvedValueOnce({ ...summary(2026), remainingBalance: 2800 });
+    click(container, 'Current');
+
+    await waitForText(container, 'Header 2026 remaining 2800');
+    expect(mockedApi.fetchBudgetData).toHaveBeenLastCalledWith(2026);
+    expect(mockedApi.fetchAccounts).toHaveBeenLastCalledWith(2026);
+  });
+
   it('ignores a prior year refresh when a pending transfer save completes after changing years', async () => {
     const pending = deferred<void>();
     pendingTransferMutation = pending.promise;

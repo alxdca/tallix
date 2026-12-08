@@ -29,6 +29,7 @@ vi.mock('../api', () => ({
   deleteTransaction: vi.fn(),
   deleteTransfer: vi.fn(),
   dismissTransactionWarning: vi.fn(),
+  fetchAccounts: vi.fn(),
   fetchPaymentMethods: vi.fn(),
   fetchThirdParties: vi.fn(),
   fetchTransactions: vi.fn(),
@@ -197,8 +198,10 @@ async function renderTransactions(
   transactions: Transaction[] = [transaction()],
   transfers: Transfer[] = [],
   onTransactionsChanged = vi.fn(),
-  readOnly = false
+  readOnly = false,
+  balances = paymentMethods.map((method) => ({ ...method, initialBalance: 0, monthlyBalances: Array(12).fill(0) }))
 ) {
+  mockedApi.fetchAccounts.mockResolvedValue({ accounts: balances, lastActiveMonth: 12 });
   mockedApi.fetchTransactions.mockResolvedValue(transactions);
   mockedApi.fetchPaymentMethods.mockResolvedValue(paymentMethods);
   mockedApi.fetchTransfers.mockResolvedValue(transfers);
@@ -1096,5 +1099,22 @@ describe('combined transfer actions', () => {
     click(container, '.confirm-dialog-btn.confirm');
     await flush();
     expect(mockedApi.deleteTransfer).not.toHaveBeenCalled();
+  });
+});
+
+describe('account balances in the ledger', () => {
+  it('shows balances after each entry, including both transfer accounts and filtered-out entries', async () => {
+    const balances = paymentMethods.map((method) => ({
+      ...method,
+      initialBalance: method.id === 100 ? 100 : 0,
+      monthlyBalances: Array(12).fill(method.id === 100 ? 37.5 : method.id === 200 ? 50 : 0),
+    }));
+    const { container } = await renderTransactions([transaction()], [transfer()], vi.fn(), false, balances);
+    const rows = Array.from(container.querySelectorAll('tbody tr'));
+    expect(rows[0].querySelector('.balance-cell')?.textContent).toContain('37.50');
+    expect(rows[0].querySelector('.balance-cell')?.textContent).toContain('50.00');
+    expect(rows[1].querySelector('.balance-cell')?.textContent).toContain('87.50');
+    change(container.querySelector<HTMLInputElement>('.filter-row th:nth-child(6) input')!, 'Existing purchase');
+    expect(container.querySelector('tbody .balance-cell')?.textContent).toContain('87.50');
   });
 });

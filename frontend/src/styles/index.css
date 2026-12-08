@@ -2535,7 +2535,7 @@ td.zero {
   text-align: left;
 }
 
-.transactions-table th:last-child {
+.transactions-table .col-actions {
   width: 120px;
 }
 
@@ -2549,7 +2549,8 @@ td.zero {
 }
 
 .transactions-table .col-payment,
-.transactions-table .col-amount {
+.transactions-table .col-amount,
+.transactions-table .col-balance {
   width: 120px;
 }
 
@@ -2559,6 +2560,8 @@ td.zero {
   padding-right: 8px;
 }
 
+.transactions-table .balance-cell,
+.transactions-table .col-balance,
 .transactions-table .col-amount {
   text-align: right;
   white-space: nowrap;

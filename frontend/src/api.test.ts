@@ -41,7 +41,7 @@ describe('budget api year routing', () => {
 
     await fetchBudgetData(2027);
 
-    expect(fetchMock).toHaveBeenCalledWith('/api/budget/year/2027', expect.any(Object));
+    expect(fetchMock).toHaveBeenCalledWith('/api/budget/year/2027', expect.objectContaining({ cache: 'no-store' }));
   });
 
   it('requests budget summary with the provided year query', async () => {
@@ -60,7 +60,10 @@ describe('budget api year routing', () => {
 
     await fetchBudgetSummary(2027);
 
-    expect(fetchMock).toHaveBeenCalledWith('/api/budget/summary?year=2027', expect.any(Object));
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/budget/summary?year=2027',
+      expect.objectContaining({ cache: 'no-store' })
+    );
   });
 
   it('requests accounts for the provided budget year', async () => {
@@ -68,7 +71,7 @@ describe('budget api year routing', () => {
 
     await fetchAccounts(2027);
 
-    expect(fetchMock).toHaveBeenCalledWith('/api/accounts/2027', expect.any(Object));
+    expect(fetchMock).toHaveBeenCalledWith('/api/accounts/2027', expect.objectContaining({ cache: 'no-store' }));
   });
 
   it('sends the active budget header when creating another yearly budget', async () => {

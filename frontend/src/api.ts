@@ -181,14 +181,14 @@ async function authFetch(url: string, options: RequestInit = {}): Promise<Respon
 // Budget Data
 export async function fetchBudgetData(year?: number): Promise<BudgetData> {
   const url = year ? `${API_BASE}/budget/year/${year}` : `${API_BASE}/budget`;
-  const response = await authFetch(url);
+  const response = await authFetch(url, { cache: 'no-store' });
   await ensureOk(response, 'Failed to fetch budget data');
   return response.json();
 }
 
 export async function fetchBudgetSummary(year?: number): Promise<BudgetSummary> {
   const query = year ? `?year=${encodeURIComponent(String(year))}` : '';
-  const response = await authFetch(`${API_BASE}/budget/summary${query}`);
+  const response = await authFetch(`${API_BASE}/budget/summary${query}`, { cache: 'no-store' });
   await ensureOk(response, 'Failed to fetch budget summary');
   return response.json();
 }
@@ -641,7 +641,7 @@ export interface AccountsResponse {
 }
 
 export async function fetchAccounts(year: number): Promise<AccountsResponse> {
-  const response = await authFetch(`${API_BASE}/accounts/${year}`);
+  const response = await authFetch(`${API_BASE}/accounts/${year}`, { cache: 'no-store' });
   await ensureOk(response, 'Failed to fetch accounts');
   return response.json();
 }

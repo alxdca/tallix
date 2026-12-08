@@ -2,11 +2,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import {
+  type Account,
   type AccountIdentifier,
   bulkDeleteTransactions,
   deleteTransaction,
   deleteTransfer,
   dismissTransactionWarning,
+  fetchAccounts,
   fetchPaymentMethods,
   fetchTransactions,
   fetchTransferAccounts,
@@ -191,6 +193,7 @@ export default function Transactions({
   const { t, monthNames } = useI18n();
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [transfers, setTransfers] = useState<Transfer[]>([]);
+  const [accounts, setAccounts] = useState<Account[]>([]);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
   const [transferAccounts, setTransferAccounts] = useState<AccountIdentifier[]>([]);
   const [loading, setLoading] = useState(true);
@@ -303,16 +306,18 @@ export default function Transactions({
   const loadData = useCallback(async () => {
     try {
       setLoading(true);
-      const [transactionsData, methodsData, transfersData, accountsData] = await Promise.all([
+      const [transactionsData, methodsData, transfersData, accountsData, balancesData] = await Promise.all([
         fetchTransactions(year),
         fetchPaymentMethods(),
         fetchTransfers(year),
         fetchTransferAccounts(year),
+        fetchAccounts(year),
       ]);
       setTransactions(mergeStoredTransactionPriorities(yearId, transactionsData));
       setPaymentMethods(methodsData);
       setTransfers(transfersData);
       setTransferAccounts(accountsData);
+      setAccounts(balancesData.accounts);
     } catch (error) {
       logger.error('Failed to load data', error);
     } finally {
@@ -340,7 +345,12 @@ export default function Transactions({
 
   const loadTransactions = async () => {
     try {
-      const [transactionsData, transfersData] = await Promise.all([fetchTransactions(year), fetchTransfers(year)]);
+      const [transactionsData, transfersData, balancesData] = await Promise.all([
+        fetchTransactions(year),
+        fetchTransfers(year),
+        fetchAccounts(year),
+      ]);
+      setAccounts(balancesData.accounts);
       setTransactions(mergeStoredTransactionPriorities(yearId, transactionsData));
       setTransfers(transfersData);
       // Clear selections that no longer exist
@@ -653,6 +663,68 @@ export default function Transactions({
       }),
     [unifiedEntries]
   );
+
+  // Start from each accounting month's closing balance and walk backwards in the
+  // same order used by the ledger. This includes changes outside the visible filter.
+  const entryBalances = useMemo(() => {
+    const remaining = new Map<string, number>();
+    for (const account of accounts) {
+      account.monthlyBalances.forEach((balance, index) => {
+        remaining.set(`${account.id}:${index + 1}`, Math.round(balance * 100));
+      });
+    }
+    const result = new Map<string, Array<{ name: string; balance: number }>>();
+    const resolveAccount = (id: number) =>
+      paymentMethods.find((method) => method.id === id)?.linkedPaymentMethodId ?? id;
+    for (const entry of manualEntries) {
+      const changes: Array<{ id: number; month: number; year: number; cents: number }> = [];
+      if (entry.transaction) {
+        const tx = entry.transaction;
+        changes.push({
+          id: resolveAccount(tx.paymentMethodId),
+          month: tx.accountingMonth,
+          year: tx.accountingYear,
+          cents: Math.round(tx.amount * 100) * (tx.groupType === 'income' ? 1 : -1),
+        });
+        const item = allItems.find((candidate) => candidate.id === tx.itemId && candidate.groupType === 'savings');
+        const savingsId = item?.slug.match(/^savings-(\d+)$/)?.[1];
+        if (savingsId && Number(savingsId) !== tx.paymentMethodId)
+          changes.push({
+            id: Number(savingsId),
+            month: tx.accountingMonth,
+            year: tx.accountingYear,
+            cents: Math.round(tx.amount * 100),
+          });
+      } else if (entry.transfer) {
+        const transfer = entry.transfer;
+        const source = transferSourcePeriod(transfer);
+        const destination = transferDestinationPeriod(transfer);
+        changes.push({
+          id: transfer.sourceAccount.id,
+          month: source.month,
+          year: source.year,
+          cents: -Math.round(transfer.amount * 100),
+        });
+        changes.push({
+          id: transfer.destinationAccount.id,
+          month: destination.month,
+          year: destination.year,
+          cents: Math.round(transfer.amount * 100),
+        });
+      }
+      const balances: Array<{ name: string; balance: number }> = [];
+      for (const change of changes) {
+        const account = accounts.find((candidate) => candidate.id === change.id);
+        const key = `${change.id}:${change.month}`;
+        const balance = remaining.get(key);
+        if (change.year !== year || !account || balance === undefined) continue;
+        balances.push({ name: formatWithInstitution(account.name, account.institution), balance: balance / 100 });
+        remaining.set(key, balance - change.cents);
+      }
+      result.set(entry.id, balances);
+    }
+    return result;
+  }, [accounts, allItems, manualEntries, paymentMethods, year]);
 
   const canReorderRows = !readOnly && !editingId;
 
@@ -1418,7 +1490,8 @@ export default function Transactions({
                 <th className="col-amount sortable" onClick={() => handleSort('amount')}>
                   {t('transactions.amount')} <SortIcon field="amount" />
                 </th>
-                <th>{t('transactions.actions')}</th>
+                <th className="col-actions">{t('transactions.actions')}</th>
+                <th className="col-balance">{t('transactions.accountBalance')}</th>
               </tr>
               <tr className="filter-row">
                 <th></th>
@@ -1579,6 +1652,7 @@ export default function Transactions({
                     )}
                   </select>
                 </th>
+                <th></th>
                 <th></th>
                 <th></th>
               </tr>
@@ -2180,6 +2254,15 @@ export default function Transactions({
                         </td>
                       </>
                     )}
+                    <td className="balance-cell">
+                      {(entryBalances.get(entry.id) ?? []).map(({ name, balance }) => (
+                        <div key={name} title={name}>
+                          {(entryBalances.get(entry.id)?.length ?? 0) > 1 && <span>{name}: </span>}
+                          {formatCurrency(balance, true)}
+                        </div>
+                      ))}
+                      {!entryBalances.get(entry.id)?.length && <span className="empty-field">-</span>}
+                    </td>
                   </tr>
                 );
               })}

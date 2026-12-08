@@ -199,6 +199,11 @@ function AppContent() {
   loadDataRef.current = loadData;
   const refreshData = useCallback(() => loadData(true), [loadData]);
 
+  function handleViewChange(view: string) {
+    setActiveView(view);
+    if (view === 'current' && budgetData) void refreshData();
+  }
+
   useEffect(() => {
     if (budgetsReady && activeBudgetId !== null) loadData();
     return () => {
@@ -455,7 +460,7 @@ function AppContent() {
     <div className="app">
       <Sidebar
         activeView={activeView}
-        onViewChange={setActiveView}
+        onViewChange={handleViewChange}
         budgets={availableBudgets}
         activeBudgetId={activeBudgetId}
         onBudgetChange={handleBudgetChange}
