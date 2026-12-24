@@ -41,6 +41,9 @@ export const UNCLASSIFIED_ITEM_NAME = 'Unclassified';
 export const UNCLASSIFIED_ITEM_SLUG = 'non-classe';
 export const UNCLASSIFIED_SORT_ORDER = 9999;
 
+// Stable across year copies and backup restores, even if the display name changes.
+const INTEREST_ITEM_SLUG = 'system-interest-income';
+
 // Savings category constants
 export const SAVINGS_GROUP_NAME = 'Savings';
 export const SAVINGS_GROUP_SLUG = 'epargne';
@@ -198,12 +201,20 @@ async function getSavingsAccountTransactionTotals(
 
   const accountIdsArray = [...savingsAccountIds];
 
-  // Get all transactions where paymentMethodId is a savings account
+  // A credit on a linked method lands in its funding account, just as in getAccountsForYear.
+  const creditedAccount = sql<number>`CASE
+    WHEN ${budgetGroups.type} = 'income' AND ${budgetItems.slug} = ${INTEREST_ITEM_SLUG}
+    THEN COALESCE(${paymentMethods.linkedPaymentMethodId}, ${transactions.paymentMethodId})
+    ELSE ${transactions.paymentMethodId}
+  END`;
   // Sign depends on budget group type: income = positive, expense = negative
   const result = await tx
     .select({
       paymentMethodId: transactions.paymentMethodId,
       month: transactions.accountingMonth,
+      itemId: budgetItems.id,
+      slug: budgetItems.slug,
+      groupType: budgetGroups.type,
       balanceChange: sql<string>`SUM(
         CASE
           WHEN ${budgetGroups.type} = 'income' THEN ${transactions.amount}
@@ -213,22 +224,27 @@ async function getSavingsAccountTransactionTotals(
       )`,
     })
     .from(transactions)
+    .innerJoin(paymentMethods, eq(paymentMethods.id, transactions.paymentMethodId))
     .leftJoin(budgetItems, eq(transactions.itemId, budgetItems.id))
     .leftJoin(budgetGroups, eq(budgetItems.groupId, budgetGroups.id))
     .where(
       and(
         eq(transactions.yearId, yearId),
         eq(transactions.accountingYear, budgetYear),
-        inArray(transactions.paymentMethodId, accountIdsArray)
+        inArray(creditedAccount, accountIdsArray)
       )
     )
-    .groupBy(transactions.paymentMethodId, transactions.accountingMonth);
+    .groupBy(transactions.paymentMethodId, transactions.accountingMonth, budgetItems.id, budgetGroups.type);
 
   const totalsMap = new Map<string, number>();
   for (const row of result) {
     if (row.paymentMethodId !== null) {
-      const key = `savings-${row.paymentMethodId}-${row.month}`;
-      totalsMap.set(key, parseFloat(row.balanceChange || '0'));
+      // Interest is earned income, not a contribution to the linked savings budget item.
+      const key =
+        row.groupType === 'income' && row.slug === INTEREST_ITEM_SLUG
+          ? `interest-${row.itemId}-${row.month}`
+          : `savings-${row.paymentMethodId}-${row.month}`;
+      totalsMap.set(key, new Decimal(totalsMap.get(key) ?? 0).plus(row.balanceChange).toNumber());
     }
   }
 
@@ -264,6 +280,7 @@ function formatItem(
       const monthData = item.monthlyValues?.find((mv) => mv.month === i + 1);
       const transactionKey = `${item.id}-${i + 1}`;
       const transactionActual = transactionTotals.get(transactionKey) || 0;
+      const savingsInterest = savingsBalanceChanges.get(`interest-${transactionKey}`);
 
       // For savings items, add balance changes from transfers and transactions on the savings account
       let savingsBalanceChange = 0;
@@ -275,6 +292,7 @@ function formatItem(
       return {
         budget: monthData ? parseFloat(monthData.budget) : 0,
         actual: transactionActual + savingsBalanceChange,
+        ...(savingsInterest ? { savingsInterest } : {}),
       };
     });
 
@@ -339,11 +357,13 @@ function calculateExpectedTotals(
   currentMonthIndex: number
 ): {
   income: number;
+  savingsInterest: number;
   expenses: number;
   savings: number;
 } {
   const totals = {
     income: new Decimal(0),
+    savingsInterest: new Decimal(0),
     expenses: new Decimal(0),
     savings: new Decimal(0),
   };
@@ -363,6 +383,7 @@ function calculateExpectedTotals(
         const value = i < currentMonthIndex ? actual : actual !== 0 ? actual : budget;
         if (group.type === 'income') {
           totals.income = totals.income.plus(value);
+          totals.savingsInterest = totals.savingsInterest.plus(monthData?.savingsInterest ?? 0);
         } else if (group.type === 'expense') {
           totals.expenses = totals.expenses.plus(value);
         } else {
@@ -387,6 +408,7 @@ function calculateExpectedTotals(
 
   return {
     income: totals.income.toNumber(),
+    savingsInterest: totals.savingsInterest.toNumber(),
     expenses: totals.expenses.toNumber(),
     savings: totals.savings.toNumber(),
   };
@@ -512,6 +534,7 @@ export async function getBudgetSummary(
 
   const remainingBalance = new Decimal(initialBalance)
     .plus(expectedTotals.income)
+    .minus(expectedTotals.savingsInterest)
     .minus(expectedTotals.expenses)
     .minus(expectedTotals.savings)
     .toNumber();
@@ -573,7 +596,8 @@ export async function createYear(
   year: number,
   initialBalance: number = 0,
   budgetId: number,
-  userId: string
+  userId: string,
+  copyParentCategories?: (yearId: number) => Promise<void>
 ) {
   const newYear = await insertBudgetYear(tx, year, initialBalance, budgetId);
 
@@ -588,6 +612,9 @@ export async function createYear(
   for (const sa of savingsAccounts) {
     await createSavingsItemForYear(tx, newYear.id, sa.id, sa.name, sa.institution, budgetId);
   }
+
+  await copyParentCategories?.(newYear.id);
+  await ensureInterestItem(tx, newYear.id, budgetId);
 
   return {
     id: newYear.id,
@@ -886,16 +913,17 @@ export async function createItem(
     }
   }
 
-  const [newItem] = await tx
-    .insert(budgetItems)
-    .values({
-      yearId: data.yearId,
-      groupId: data.groupId || null,
-      name: data.name,
-      slug: data.slug,
-      sortOrder: data.sortOrder ?? 0,
-    })
-    .returning();
+  return insertItemWithMonths(tx, {
+    yearId: data.yearId,
+    groupId: data.groupId || null,
+    name: data.name,
+    slug: data.slug,
+    sortOrder: data.sortOrder ?? 0,
+  });
+}
+
+async function insertItemWithMonths(tx: DbClient, item: typeof budgetItems.$inferInsert) {
+  const [newItem] = await tx.insert(budgetItems).values(item).returning();
 
   const monthlyData = Array(12)
     .fill(null)
@@ -908,6 +936,29 @@ export async function createItem(
   await tx.insert(monthlyValues).values(monthlyData);
 
   return newItem;
+}
+
+// A copied year or restored backup may already contain this category.
+export async function ensureInterestItem(tx: DbClient, yearId: number, budgetId: number) {
+  const existing = await tx.query.budgetItems.findFirst({
+    where: and(eq(budgetItems.yearId, yearId), eq(budgetItems.slug, INTEREST_ITEM_SLUG)),
+    columns: { id: true },
+  });
+  if (existing) return;
+
+  const income = await tx.query.budgetGroups.findFirst({
+    where: and(eq(budgetGroups.budgetId, budgetId), eq(budgetGroups.type, 'income')),
+    orderBy: [asc(budgetGroups.sortOrder), asc(budgetGroups.id)],
+    columns: { id: true },
+  });
+  const group = income ?? (await createGroup(tx, { budgetId, name: 'Income', slug: 'system-income', type: 'income' }));
+  await insertItemWithMonths(tx, {
+    yearId,
+    groupId: group.id,
+    name: 'Interest income',
+    slug: INTEREST_ITEM_SLUG,
+    sortOrder: 999,
+  });
 }
 
 // Get or create the unclassified item for a year
@@ -996,7 +1047,7 @@ export async function updateItem(
 
   const updateData: Record<string, unknown> = { updatedAt: new Date() };
   if (data.name !== undefined) updateData.name = data.name;
-  if (data.slug !== undefined) updateData.slug = data.slug;
+  if (data.slug !== undefined && existing.slug !== INTEREST_ITEM_SLUG) updateData.slug = data.slug;
   if (data.sortOrder !== undefined) updateData.sortOrder = data.sortOrder;
   if (data.yearlyBudget !== undefined) updateData.yearlyBudget = data.yearlyBudget.toString();
 
@@ -1176,28 +1227,14 @@ export async function createSavingsBudgetItems(
       continue;
     }
 
-    const [newItem] = await tx
-      .insert(budgetItems)
-      .values({
-        yearId: year.id,
-        groupId,
-        name: itemName,
-        slug: itemSlug,
-        sortOrder: 0,
-        savingsAccountId,
-      })
-      .returning();
-
-    const monthlyData = Array(12)
-      .fill(null)
-      .map((_, i) => ({
-        itemId: newItem.id,
-        month: i + 1,
-        budget: '0',
-        actual: '0',
-      }));
-    await tx.insert(monthlyValues).values(monthlyData);
-
+    const newItem = await insertItemWithMonths(tx, {
+      yearId: year.id,
+      groupId,
+      name: itemName,
+      slug: itemSlug,
+      sortOrder: 0,
+      savingsAccountId,
+    });
     createdItems.set(year.id, newItem.id);
   }
 
@@ -1248,28 +1285,14 @@ export async function createSavingsItemForYear(
     return existingItem.id;
   }
 
-  const [newItem] = await tx
-    .insert(budgetItems)
-    .values({
-      yearId,
-      groupId,
-      name: itemName,
-      slug: itemSlug,
-      sortOrder: 0,
-      savingsAccountId,
-    })
-    .returning();
-
-  const monthlyData = Array(12)
-    .fill(null)
-    .map((_, i) => ({
-      itemId: newItem.id,
-      month: i + 1,
-      budget: '0',
-      actual: '0',
-    }));
-  await tx.insert(monthlyValues).values(monthlyData);
-
+  const newItem = await insertItemWithMonths(tx, {
+    yearId,
+    groupId,
+    name: itemName,
+    slug: itemSlug,
+    sortOrder: 0,
+    savingsAccountId,
+  });
   return newItem.id;
 }
 

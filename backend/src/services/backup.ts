@@ -14,6 +14,7 @@ import {
   transfers,
 } from '../db/schema.js';
 import { AppError } from '../middleware/errorHandler.js';
+import { ensureInterestItem } from './budget.js';
 import { invalidateThirdPartySuggestionCache } from './transactions.js';
 
 // ── Backup payload types ──────────────────────────────────────────────
@@ -698,6 +699,10 @@ export async function importBackup(
       })
       .returning();
     itemIdMap.set(item.id, inserted.id);
+  }
+
+  for (const yearId of yearIdMap.values()) {
+    await ensureInterestItem(tx, yearId, budgetId);
   }
 
   // ── Step 5: Monthly values (bulk) ──

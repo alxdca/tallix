@@ -184,10 +184,12 @@ export async function createYearlyBudget(
     .returning();
 
   await tx.execute(sql`SELECT set_config('app.budget_id', ${String(createdBudget.id)}, true)`);
-  const createdYear = await createYear(tx, year, 0, createdBudget.id, userId);
+  const inheritCategories = parentBudget
+    ? (yearId: number) => copyParentCategories(tx, parentBudget.id, parentBudget.startYear, createdBudget.id, yearId)
+    : undefined;
+  const createdYear = await createYear(tx, year, 0, createdBudget.id, userId, inheritCategories);
 
   if (parentBudget) {
-    await copyParentCategories(tx, parentBudget.id, parentBudget.startYear, createdBudget.id, createdYear.id);
     await createChildAccountBalanceSnapshots(tx, createdYear.id, parentAccountBalanceSnapshots);
   }
 

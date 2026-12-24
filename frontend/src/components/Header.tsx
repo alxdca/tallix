@@ -3,6 +3,7 @@ import { useFormatCurrency } from '../hooks/useFormatCurrency';
 import type { AnnualTotals } from '../types';
 
 interface ExpectedBreakdown {
+  savingsInterest?: number;
   monthlyByMonth: number[];
   monthlyExpected: number;
   yearlyRemaining: number;
@@ -44,11 +45,18 @@ export default function Header({
   const monthlyRemainingBalance =
     initialBalance +
     expectedIncomeBreakdown.monthlyExpected -
+    (expectedIncomeBreakdown.savingsInterest ?? 0) -
     expectedExpensesBreakdown.monthlyExpected -
     expectedSavingsBreakdown.monthlyExpected;
 
   const buildExpectedTooltip = (breakdown: ExpectedBreakdown, total: number) => {
-    const monthLines = (months.length === 12 ? months : Array(12).fill(0).map((_, i) => `M${i + 1}`))
+    const monthLines = (
+      months.length === 12
+        ? months
+        : Array(12)
+            .fill(0)
+            .map((_, i) => `M${i + 1}`)
+    )
       .map((month, i) => `${month}: ${formatCurrency(breakdown.monthlyByMonth[i] || 0, true)}`)
       .join('\n');
 

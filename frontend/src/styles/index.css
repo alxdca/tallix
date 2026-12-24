@@ -2514,11 +2514,12 @@ td.zero {
 
 .transactions-table-scroll {
   overflow-x: auto;
+  container-type: inline-size;
 }
 
 .transactions-table {
   width: 100%;
-  min-width: 1360px;
+  min-width: 990px;
   table-layout: fixed;
   border-collapse: collapse;
 }
@@ -2536,7 +2537,7 @@ td.zero {
 }
 
 .transactions-table .col-actions {
-  width: 120px;
+  width: clamp(89px, 9cqi, 120px);
 }
 
 .transactions-table td {
@@ -2548,19 +2549,37 @@ td.zero {
   text-align: left;
 }
 
-.transactions-table .col-payment,
-.transactions-table .col-amount,
+.transactions-table .col-payment {
+  width: 8%;
+}
+
+.transactions-table .col-amount {
+  width: clamp(100px, 10cqi, 124px);
+}
+
 .transactions-table .col-balance {
-  width: 120px;
+  width: clamp(120px, 12cqi, 148px);
 }
 
 .transactions-table .col-date {
-  width: 120px;
+  width: clamp(94px, 9cqi, 120px);
   padding-left: 8px;
   padding-right: 8px;
 }
 
-.transactions-table .balance-cell,
+.transactions-table .balance-cell {
+  color: var(--text-primary);
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  text-align: right;
+}
+
+.transactions-table .balance-cell span[aria-hidden] {
+  margin-right: 0.25em;
+  font-weight: 600;
+}
+
 .transactions-table .col-balance,
 .transactions-table .col-amount {
   text-align: right;
@@ -2568,11 +2587,7 @@ td.zero {
 }
 
 .transactions-table .col-comment {
-  width: 140px;
-}
-
-.transactions-table .col-category {
-  width: 180px;
+  width: 9%;
 }
 
 .transactions-table tbody tr:hover {
@@ -2599,7 +2614,6 @@ td.zero {
   font-family: var(--font-mono);
   font-size: 0.8125rem;
   color: var(--text-muted);
-  width: 120px;
   padding-left: 8px;
   padding-right: 8px;
 }
@@ -2607,20 +2621,14 @@ td.zero {
 .transactions-table .accounting-cell {
   font-size: 0.8125rem;
   color: var(--text-secondary);
-  white-space: nowrap;
-  width: 90px;
 }
 
 .transactions-table .col-accounting {
-  width: 128px;
+  width: 9.5%;
 }
 
 .transactions-table .col-third-party {
-  width: 130px;
-}
-
-.transactions-table .col-description {
-  width: 180px;
+  width: 9%;
 }
 
 @media (max-width: 768px) {
@@ -2695,34 +2703,13 @@ td.zero {
   white-space: nowrap;
 }
 
-/* Transfer accounts wrap within the third-party column. */
-.transactions-table tr.transfer .third-party-cell {
-  max-width: none;
-  white-space: normal;
-}
-
 .transactions-table .comment-cell {
   max-width: 180px;
-  min-width: 120px;
   font-size: 0.8125rem;
   color: var(--text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.transactions-table .third-party-cell .transfer-accounts {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: baseline;
-  gap: 2px 6px;
-  min-width: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.transactions-table .third-party-cell .transfer-source {
-  grid-column: 1 / -1;
 }
 
 .transactions-table .category-cell {
@@ -2740,7 +2727,6 @@ td.zero {
   font-family: var(--font-mono);
   font-weight: 600;
   text-align: right;
-  width: 120px;
 }
 
 .transactions-table .amount-cell.income {
@@ -2766,7 +2752,7 @@ td.zero {
 }
 
 .transactions-table .actions-cell {
-  width: 120px;
+  padding-inline: 12px;
   white-space: nowrap;
 }
 
@@ -2802,7 +2788,6 @@ td.zero {
 
 .transactions-table .edit-input.amount {
   text-align: right;
-  width: 100px;
 }
 
 .transactions-table .edit-date-wrapper .edit-input {
@@ -2813,12 +2798,12 @@ td.zero {
 
 /* Select column */
 .transactions-table .col-select {
-  width: 48px;
+  width: 3.25%;
 }
 
 .transactions-table .col-order,
 .transactions-table .order-cell {
-  width: 36px;
+  width: 3%;
   padding-left: 8px;
   padding-right: 8px;
 }
@@ -2906,6 +2891,55 @@ td.zero {
 .transactions-table .column-filter::placeholder {
   color: var(--text-muted);
   font-style: italic;
+}
+
+@container (max-width: 1400px) {
+  .transactions-table th,
+  .transactions-table td,
+  .transactions-table .filter-row th {
+    padding-inline: 5px;
+  }
+
+  .transactions-table th {
+    letter-spacing: normal;
+  }
+
+  .transactions-table .transfer-badge {
+    padding-inline: 4px;
+    white-space: nowrap;
+  }
+
+  .transactions-table .actions-cell {
+    padding-inline: 1px;
+  }
+
+  .transactions-table .actions-cell .btn-icon + .btn-icon {
+    margin-left: 1px;
+  }
+}
+
+@container (max-width: 1200px) {
+  .transactions-table .edit-date-wrapper .edit-input {
+    padding-inline: 2px 20px;
+  }
+
+  .transactions-table .date-picker-btn {
+    right: 1px;
+    padding: 2px;
+  }
+}
+
+@container (width < 990px) {
+  .transactions-table .col-balance,
+  .transactions-table .balance-cell {
+    position: sticky;
+    right: 0;
+    box-shadow: -1px 0 var(--border-color);
+  }
+
+  .transactions-table .balance-cell {
+    background: var(--bg-secondary);
+  }
 }
 
 /* Date range filter */
@@ -5392,10 +5426,6 @@ td.zero {
 }
 
 /* Category hierarchical filter */
-.category-filter-hierarchical {
-  min-width: 180px;
-}
-
 .category-filter-hierarchical option {
   font-family: var(--font-mono);
 }
@@ -5738,17 +5768,24 @@ td.zero {
   background: rgba(var(--accent-savings-rgb, 59, 130, 246), 0.08);
 }
 
-.transfer-accounts {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.8125rem;
-  white-space: nowrap;
+.transfer-accounts,
+.transfer-target {
+  display: flex;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
 }
 
-.transfer-source,
-.transfer-dest {
-  display: inline;
+.transfer-accounts {
+  flex-wrap: wrap;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.transfer-accounts + .description-cell {
+  margin-top: 0.25rem;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 400;
 }
 
 .transfer-source {

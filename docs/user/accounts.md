@@ -25,6 +25,12 @@ You can mark a payment method as a savings account:
 
 Savings accounts are excluded from some projections that focus on spending accounts.
 
+## Record interest
+
+In **Transactions**, select the account that received the credit and choose **Interest income** under Income. Enter the posting date and positive amount shown on your statement, then save. Tallix includes this category in each budget year. You can also select it when reviewing an import.
+
+Interest increases the account balance and income. On a savings or investment account it also increases current net worth without counting as a savings contribution or increasing available spending funds. Interest paid to a payment account is available to spend.
+
 ## Settlement day
 
 For credit cards, set a settlement day to move charges into the correct accounting month. This helps align transactions with statements.

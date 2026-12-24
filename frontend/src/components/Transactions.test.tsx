@@ -284,6 +284,40 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
+describe('transfer rows', () => {
+  it('distinguishes accounts with the same name and uses the empty columns for their full labels', async () => {
+    const { container } = await renderTransactions(
+      [transaction()],
+      [
+        transfer({
+          description: null,
+          destinationAccount: { ...transferAccounts[2], name: 'Checking', institution: 'Other Bank' },
+        }),
+      ]
+    );
+
+    const row = container.querySelector('tbody tr.transfer')!;
+    const details = row.querySelector('td[colspan="4"]')!;
+    expect(details.querySelector('.transfer-source')?.textContent).toBe('Checking (Bank)');
+    expect(details.querySelector('.transfer-dest')?.textContent).toBe('Checking (Other Bank)');
+    expect(details.textContent).not.toContain('-');
+    expect(details.nextElementSibling?.classList.contains('category-cell')).toBe(true);
+    expect(container.querySelector('tr.expense .payment-cell')?.textContent).toBe('Checking (Bank)');
+
+    change(container.querySelector<HTMLInputElement>('.filter-row th:nth-child(5) input')!, 'other bank');
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(container.querySelector('tbody tr.transfer')).not.toBeNull();
+  });
+
+  it('keeps the description and omits parentheses for an account without an institution', async () => {
+    const { container } = await renderTransactions([], [transfer({ sourceAccount: transferAccounts[1] })]);
+    const row = container.querySelector('tbody tr.transfer')!;
+    expect(row.querySelector('.transfer-accounts .transfer-source')?.textContent).toBe('Credit Card');
+    expect(row.querySelector('.description-cell')?.textContent).toBe('Move to savings');
+    expect(row.querySelector('.comment-cell, .payment-cell')).toBeNull();
+  });
+});
+
 describe('transaction filters', () => {
   it('matches comment text regardless of case, combines filters, and clears them', async () => {
     const { container } = await renderTransactions(
@@ -1106,14 +1140,17 @@ describe('account balances in the ledger', () => {
   it('shows balances after each entry, including both transfer accounts and filtered-out entries', async () => {
     const balances = paymentMethods.map((method) => ({
       ...method,
+      name: method.institution ? `${method.name} (${method.institution})` : method.name,
       initialBalance: method.id === 100 ? 100 : 0,
       monthlyBalances: Array(12).fill(method.id === 100 ? 37.5 : method.id === 200 ? 50 : 0),
     }));
     const { container } = await renderTransactions([transaction()], [transfer()], vi.fn(), false, balances);
     const rows = Array.from(container.querySelectorAll('tbody tr'));
-    expect(rows[0].querySelector('.balance-cell')?.textContent).toContain('37.50');
-    expect(rows[0].querySelector('.balance-cell')?.textContent).toContain('50.00');
-    expect(rows[1].querySelector('.balance-cell')?.textContent).toContain('87.50');
+    const transferBalances = rows[0].querySelector('.amount-cell + .balance-cell')!;
+    expect(transferBalances.textContent).not.toContain('Bank');
+    expect(transferBalances.querySelector('[title="Checking (Bank)"]')?.textContent).toContain('37.50');
+    expect(transferBalances.querySelector('[title="Savings (Bank)"]')?.textContent).toContain('50.00');
+    expect(rows[1].querySelector('.amount-cell + .balance-cell')?.textContent).toBe('87.50');
     change(container.querySelector<HTMLInputElement>('.filter-row th:nth-child(6) input')!, 'Existing purchase');
     expect(container.querySelector('tbody .balance-cell')?.textContent).toContain('87.50');
   });

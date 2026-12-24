@@ -253,6 +253,13 @@
       "when": 1790985600000,
       "tag": "0036_add_opening_balance_overrides",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1791072000000,
+      "tag": "0037_add_interest_income",
+      "breakpoints": true
     }
   ]
 }

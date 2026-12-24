@@ -204,6 +204,7 @@ describe('parent budget creation', () => {
     expect(
       groups.map((group) => ({ name: group.name, slug: group.slug, type: group.type, sortOrder: group.sortOrder }))
     ).toEqual([
+      { name: 'Income', slug: 'system-income', type: 'income', sortOrder: 0 },
       { name: 'Daily Life', slug: 'daily-life', type: 'expense', sortOrder: 2 },
       { name: 'Parent Savings', slug: 'epargne', type: 'savings', sortOrder: 5 },
     ]);
@@ -211,10 +212,11 @@ describe('parent budget creation', () => {
     expect(items.map((item) => ({ name: item.name, slug: item.slug, sortOrder: item.sortOrder }))).toEqual([
       { name: 'Groceries', slug: 'groceries', sortOrder: 3 },
       { name: 'Parent Emergency', slug: `savings-${parent.savingsAccount.id}`, sortOrder: 7 },
+      { name: 'Interest income', slug: 'system-interest-income', sortOrder: 999 },
     ]);
     expect(items.map((item) => item.savingsAccountId).filter((id) => id === parent.savingsAccount.id)).toHaveLength(1);
     expect(items.every((item) => Number(item.yearlyBudget) === 0)).toBe(true);
-    expect(values).toHaveLength(24);
+    expect(values).toHaveLength(36);
     expect(values.every((value) => Number(value.budget) === 0 && Number(value.actual) === 0)).toBe(true);
 
     const childBalances = await getAccountBalances(childYear.id);

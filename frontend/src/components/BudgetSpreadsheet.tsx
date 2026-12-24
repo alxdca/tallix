@@ -145,6 +145,15 @@ export default function BudgetSpreadsheet({
     const expenseSection = sections.find((s) => s.type === 'expense');
     const savingsSection = sections.find((s) => s.type === 'savings');
 
+    // Keep the income rows intact while projecting only income paid into spending accounts.
+    const savingsInterest = Array<number>(12).fill(0);
+    for (const group of incomeSection?.groups ?? []) {
+      for (const item of group.items) {
+        item.months.forEach((month, i) => {
+          savingsInterest[i] += month.savingsInterest ?? 0;
+        });
+      }
+    }
     const incomeTotals = incomeSection ? calculateSectionTotals(incomeSection.groups) : null;
     const expenseTotals = expenseSection ? calculateSectionTotals(expenseSection.groups) : null;
     const savingsTotals = savingsSection ? calculateSectionTotals(savingsSection.groups) : null;
@@ -199,7 +208,7 @@ export default function BudgetSpreadsheet({
     for (let i = 0; i < 12; i++) {
       // Monthly cash flow = Income - Expenses - Savings
       const monthIncomeBudget = incomeTotals?.months[i]?.budget || 0;
-      const monthIncomeActual = incomeTotals?.months[i]?.actual || 0;
+      const monthIncomeActual = (incomeTotals?.months[i]?.actual || 0) - savingsInterest[i];
       const monthExpenseBudget = expenseTotals?.months[i]?.budget || 0;
       const monthExpenseActual = expenseTotals?.months[i]?.actual || 0;
       const monthSavingsBudget = savingsTotals?.months[i]?.budget || 0;
@@ -248,7 +257,8 @@ export default function BudgetSpreadsheet({
       });
 
       // Calculate expected end from recorded activity for actual months and plans for forecast months.
-      const expectedIncome = calculateExpectedSectionTotal(incomeSection, i);
+      const expectedIncome =
+        calculateExpectedSectionTotal(incomeSection, i) - (i <= maxActualMonth ? savingsInterest[i] : 0);
       const expectedExpense = calculateExpectedSectionTotal(expenseSection, i);
       const expectedSavings = calculateExpectedSectionTotal(savingsSection, i);
 

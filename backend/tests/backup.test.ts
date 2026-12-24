@@ -334,7 +334,10 @@ test('Backup export and import', async () => {
           )
         );
     });
-    expect(bItems).toHaveLength(exported.budgetItems.length);
+    // Older backups lack the built-in interest category.
+    const interestItems = bItems.filter((item) => item.slug === 'system-interest-income');
+    expect(bItems).toHaveLength(exported.budgetItems.length + bYears.length);
+    expect(interestItems.map((item) => item.yearId).sort()).toEqual(bYears.map((year) => year.id).sort());
     const importedYearByNumber = new Map(bYears.map((year) => [year.year, year.id]));
     expect(
       bItems.some((item) => item.name === 'Monthly Salary' && item.yearId === importedYearByNumber.get(8025))

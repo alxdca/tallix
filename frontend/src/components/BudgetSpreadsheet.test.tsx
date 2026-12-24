@@ -137,6 +137,17 @@ describe('budget spreadsheet month display', () => {
 });
 
 describe('available funds forecasts', () => {
+  it('shows all interest as income but carries only spendable interest into forecasts', () => {
+    const income = sections('income');
+    const item = income[0].groups[0].items[0];
+    item.months = Array.from({ length: 12 }, () => ({ actual: 0, budget: 0 }));
+    item.months[8] = { actual: 125, savingsInterest: 100, budget: 0 };
+    const container = renderSpreadsheet({ sections: income });
+    expect(monthCells(container, '.item-row')[8].textContent).toContain(formatCurrency(125));
+    expect(monthCells(container, '.end-of-month')[8].textContent).toBe(formatCurrency(1025, true));
+    expect(monthCells(container, '.start-of-month')[9].textContent).toBe(formatCurrency(1025, true));
+  });
+
   it.each([
     ['income', false],
     ['income', true],

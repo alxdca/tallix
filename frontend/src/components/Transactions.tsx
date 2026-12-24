@@ -50,10 +50,17 @@ const TRANSACTION_PRIORITY_STORAGE_PREFIX = 'tallix_transaction_sort_priorities'
 
 type EntryType = 'transaction' | 'transfer';
 
+interface EntryBalance {
+  name: string;
+  balance: number;
+  side?: 'source' | 'destination';
+}
+
 interface UnifiedEntry {
   id: string; // "t_123" for transactions, "x_456" for transfers
   type: EntryType;
   date: string;
+  thirdParty: string;
   description: string | null;
   amount: number;
   accountingMonth: number;
@@ -68,6 +75,10 @@ interface UnifiedEntry {
   transaction?: Transaction;
   // Transfer-specific
   transfer?: Transfer;
+}
+
+function accountLabel(account: AccountIdentifier): string {
+  return formatWithInstitution(account.name, account.institution);
 }
 
 function formatAccountingPeriod(month: number, year: number, monthNames: string[]): string {
@@ -296,7 +307,7 @@ export default function Transactions({
         if (!pm) return null;
         return {
           id: pm.id,
-          name: pm.institution ? `${pm.name} (${pm.institution})` : pm.name,
+          name: accountLabel(pm),
         };
       })
       .filter((pm): pm is { id: number; name: string } => pm !== null)
@@ -394,6 +405,7 @@ export default function Transactions({
       id: `t_${t.id}`,
       type: 'transaction' as EntryType,
       date: t.date,
+      thirdParty: t.thirdParty ?? '',
       description: t.description,
       amount: t.amount,
       accountingMonth: t.accountingMonth,
@@ -406,6 +418,7 @@ export default function Transactions({
       id: `x_${x.id}`,
       type: 'transfer' as EntryType,
       date: x.date,
+      thirdParty: `${accountLabel(x.sourceAccount)} → ${accountLabel(x.destinationAccount)}`,
       description: x.description,
       amount: x.amount,
       accountingMonth: transferSourcePeriod(x).month,
@@ -526,16 +539,7 @@ export default function Transactions({
     }
     if (filters.thirdParty) {
       const search = filters.thirdParty.toLowerCase();
-      result = result.filter((e) => {
-        if (e.type === 'transaction') {
-          return e.transaction?.thirdParty?.toLowerCase().includes(search);
-        } else {
-          // For transfers, search in source/destination account names
-          const srcName = e.transfer?.sourceAccount.name.toLowerCase() || '';
-          const dstName = e.transfer?.destinationAccount.name.toLowerCase() || '';
-          return srcName.includes(search) || dstName.includes(search);
-        }
-      });
+      result = result.filter((e) => e.thirdParty.toLowerCase().includes(search));
     }
     if (filters.description) {
       const search = filters.description.toLowerCase();
@@ -598,18 +602,9 @@ export default function Transactions({
         case 'date':
           comparison = a.date.localeCompare(b.date);
           break;
-        case 'thirdParty': {
-          const thirdPartyA =
-            a.type === 'transaction'
-              ? a.transaction?.thirdParty || ''
-              : `${a.transfer?.sourceAccount.name} → ${a.transfer?.destinationAccount.name}`;
-          const thirdPartyB =
-            b.type === 'transaction'
-              ? b.transaction?.thirdParty || ''
-              : `${b.transfer?.sourceAccount.name} → ${b.transfer?.destinationAccount.name}`;
-          comparison = thirdPartyA.localeCompare(thirdPartyB);
+        case 'thirdParty':
+          comparison = a.thirdParty.localeCompare(b.thirdParty);
           break;
-        }
         case 'description':
           comparison = (a.description || '').localeCompare(b.description || '');
           break;
@@ -673,7 +668,7 @@ export default function Transactions({
         remaining.set(`${account.id}:${index + 1}`, Math.round(balance * 100));
       });
     }
-    const result = new Map<string, Array<{ name: string; balance: number }>>();
+    const result = new Map<string, EntryBalance[]>();
     const resolveAccount = (id: number) =>
       paymentMethods.find((method) => method.id === id)?.linkedPaymentMethodId ?? id;
     for (const entry of manualEntries) {
@@ -712,13 +707,17 @@ export default function Transactions({
           cents: Math.round(transfer.amount * 100),
         });
       }
-      const balances: Array<{ name: string; balance: number }> = [];
-      for (const change of changes) {
+      const balances: EntryBalance[] = [];
+      for (const [index, change] of changes.entries()) {
         const account = accounts.find((candidate) => candidate.id === change.id);
         const key = `${change.id}:${change.month}`;
         const balance = remaining.get(key);
         if (change.year !== year || !account || balance === undefined) continue;
-        balances.push({ name: formatWithInstitution(account.name, account.institution), balance: balance / 100 });
+        balances.push({
+          name: account.name,
+          balance: balance / 100,
+          side: changes.length > 1 ? (index === 0 ? 'source' : 'destination') : undefined,
+        });
         remaining.set(key, balance - change.cents);
       }
       result.set(entry.id, balances);
@@ -1490,8 +1489,10 @@ export default function Transactions({
                 <th className="col-amount sortable" onClick={() => handleSort('amount')}>
                   {t('transactions.amount')} <SortIcon field="amount" />
                 </th>
+                <th className="col-balance" title={t('transactions.accountBalance')}>
+                  {t('transactions.summaryBalance')}
+                </th>
                 <th className="col-actions">{t('transactions.actions')}</th>
-                <th className="col-balance">{t('transactions.accountBalance')}</th>
               </tr>
               <tr className="filter-row">
                 <th></th>
@@ -1653,7 +1654,7 @@ export default function Transactions({
                   </select>
                 </th>
                 <th></th>
-                <th></th>
+                <th className="col-balance"></th>
                 <th></th>
               </tr>
             </thead>
@@ -1663,6 +1664,22 @@ export default function Transactions({
                 const transaction = entry.transaction;
                 const transfer = entry.transfer;
                 const isPotentialDuplicate = !isTransfer && transaction?.warning === 'potential_duplicate';
+                const balances = entryBalances.get(entry.id) ?? [];
+                const balanceCell = (
+                  <td className="balance-cell">
+                    {balances.map(({ name, balance, side }) => (
+                      <div key={side ?? name} title={name} role="group" aria-label={name}>
+                        {side && (
+                          <span className={side === 'source' ? 'transfer-source' : 'transfer-dest'} aria-hidden="true">
+                            {side === 'source' ? '↗' : '↙'}
+                          </span>
+                        )}
+                        {formatCurrency(balance, true)}
+                      </div>
+                    ))}
+                    {!balances.length && <span className="empty-field">-</span>}
+                  </td>
+                );
 
                 return (
                   <tr
@@ -1791,9 +1808,10 @@ export default function Transactions({
                               />
                             </div>
                           </td>
-                          <td>
+                          <td colSpan={4}>
                             <div className="transfer-edit-accounts">
                               <select
+                                aria-label={t('transactions.sourceAccount')}
                                 value={editSourceAccount}
                                 onChange={(e) => handleEditSourceAccountChange(e.target.value)}
                                 className="edit-select"
@@ -1803,6 +1821,7 @@ export default function Transactions({
                               </select>
                               <span className="transfer-arrow-small">→</span>
                               <select
+                                aria-label={t('transactions.destinationAccount')}
                                 value={editDestAccount}
                                 onChange={(e) => handleEditDestinationAccountChange(e.target.value)}
                                 className="edit-select"
@@ -1810,19 +1829,15 @@ export default function Transactions({
                                 <option value="">{t('transactions.destinationAccount')}</option>
                                 <TransferAccountOptions accounts={transferAccounts} paymentMethods={paymentMethods} />
                               </select>
+                              <input
+                                type="text"
+                                value={editDescription}
+                                onChange={(e) => setEditDescription(e.target.value)}
+                                className="edit-input"
+                                placeholder={t('transactions.description')}
+                              />
                             </div>
                           </td>
-                          <td>
-                            <input
-                              type="text"
-                              value={editDescription}
-                              onChange={(e) => setEditDescription(e.target.value)}
-                              className="edit-input"
-                              placeholder={t('transactions.description')}
-                            />
-                          </td>
-                          <td>-</td>
-                          <td>-</td>
                           <td>
                             <span className="transfer-badge">{t('transactions.typeTransfer')}</span>
                           </td>
@@ -1835,6 +1850,7 @@ export default function Transactions({
                               className="edit-input amount"
                             />
                           </td>
+                          {balanceCell}
                           <td className="actions-cell">
                             <button className="btn-icon save" onClick={handleUpdate} title={t('common.save')}>
                               <svg
@@ -2043,6 +2059,7 @@ export default function Transactions({
                               className="edit-input amount"
                             />
                           </td>
+                          {balanceCell}
                           <td className="actions-cell">
                             <button className="btn-icon save" onClick={handleUpdate} title={t('common.save')}>
                               <svg
@@ -2128,41 +2145,40 @@ export default function Transactions({
                             ? formatTransferAccountingPeriod(transfer, monthNames)
                             : formatAccountingPeriod(entry.accountingMonth, entry.accountingYear, monthNames)}
                         </td>
-                        <td className="third-party-cell">
-                          {isTransfer ? (
-                            <span className="transfer-accounts">
-                              <span className="transfer-source">{transfer?.sourceAccount.name}</span>
-                              <span className="transfer-arrow-small">→</span>
-                              <span className="transfer-dest">{transfer?.destinationAccount.name}</span>
-                            </span>
-                          ) : (
-                            transaction?.thirdParty || <span className="empty-field">-</span>
-                          )}
-                        </td>
-                        <td className="description-cell">
-                          {entry.description || <span className="empty-field">-</span>}
-                          {!isTransfer && transaction?.createdBy && (
-                            <span className="transaction-creator" title={transaction.createdBy.email}>
-                              {t('transactions.createdBy', {
-                                name: transaction.createdBy.name || transaction.createdBy.email,
-                              })}
-                            </span>
-                          )}
-                        </td>
-                        <td className="comment-cell">
-                          {!isTransfer && transaction?.comment ? (
-                            transaction.comment
-                          ) : (
-                            <span className="empty-field">-</span>
-                          )}
-                        </td>
-                        <td className="payment-cell">
-                          {isTransfer ? (
-                            <span className="empty-field">-</span>
-                          ) : (
-                            transaction?.paymentMethod || <span className="empty-field">-</span>
-                          )}
-                        </td>
+                        {transfer ? (
+                          <td colSpan={4}>
+                            <div className="transfer-accounts">
+                              <span className="transfer-source">{accountLabel(transfer.sourceAccount)}</span>
+                              <span className="transfer-target">
+                                <span className="transfer-arrow-small">→</span>
+                                <span className="transfer-dest">{accountLabel(transfer.destinationAccount)}</span>
+                              </span>
+                            </div>
+                            {entry.description && <div className="description-cell">{entry.description}</div>}
+                          </td>
+                        ) : (
+                          <>
+                            <td className="third-party-cell">
+                              {entry.thirdParty || <span className="empty-field">-</span>}
+                            </td>
+                            <td className="description-cell">
+                              {entry.description || <span className="empty-field">-</span>}
+                              {transaction?.createdBy && (
+                                <span className="transaction-creator" title={transaction.createdBy.email}>
+                                  {t('transactions.createdBy', {
+                                    name: transaction.createdBy.name || transaction.createdBy.email,
+                                  })}
+                                </span>
+                              )}
+                            </td>
+                            <td className="comment-cell">
+                              {transaction?.comment || <span className="empty-field">-</span>}
+                            </td>
+                            <td className="payment-cell">
+                              {transaction?.paymentMethod || <span className="empty-field">-</span>}
+                            </td>
+                          </>
+                        )}
                         <td className="category-cell">
                           {isTransfer ? (
                             <span className="transfer-badge">
@@ -2192,6 +2208,7 @@ export default function Transactions({
                         >
                           {formatCurrency(entry.amount, true)}
                         </td>
+                        {balanceCell}
                         <td className="actions-cell">
                           {!readOnly && (
                             <>
@@ -2254,15 +2271,6 @@ export default function Transactions({
                         </td>
                       </>
                     )}
-                    <td className="balance-cell">
-                      {(entryBalances.get(entry.id) ?? []).map(({ name, balance }) => (
-                        <div key={name} title={name}>
-                          {(entryBalances.get(entry.id)?.length ?? 0) > 1 && <span>{name}: </span>}
-                          {formatCurrency(balance, true)}
-                        </div>
-                      ))}
-                      {!entryBalances.get(entry.id)?.length && <span className="empty-field">-</span>}
-                    </td>
                   </tr>
                 );
               })}
