@@ -1,3 +1,17 @@
+import type { PaymentMethod } from '../api';
+import type { BudgetItem } from '../types';
+
+export function isSavingsInterest(
+  entry: { itemId: number | null; paymentMethodId: number | null },
+  incomeItems: BudgetItem[],
+  methods: PaymentMethod[]
+): boolean {
+  if (!incomeItems.some((item) => item.id === entry.itemId && item.slug === 'system-interest-income')) return false;
+  const method = methods.find((m) => m.id === entry.paymentMethodId);
+  const account = method?.linkedPaymentMethodId ? methods.find((m) => m.id === method.linkedPaymentMethodId) : method;
+  return account?.isSavingsAccount ?? false;
+}
+
 // Helper to format name with institution
 export const formatWithInstitution = (name: string, institution: string | null): string => {
   return institution ? `${name} (${institution})` : name;

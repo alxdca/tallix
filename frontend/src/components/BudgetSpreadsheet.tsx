@@ -4,6 +4,7 @@ import { useSettings } from '../contexts/SettingsContext';
 import { useFormatCurrency } from '../hooks/useFormatCurrency';
 import type { BudgetSection, MonthlyValue } from '../types';
 import { calculateAnnualTotals, calculateGroupTotals, calculateSectionTotals } from '../utils';
+import { budgetGroupName, budgetItemName } from '../utils/budgetLabels';
 
 interface BudgetSpreadsheetProps {
   sections: BudgetSection[];
@@ -145,15 +146,6 @@ export default function BudgetSpreadsheet({
     const expenseSection = sections.find((s) => s.type === 'expense');
     const savingsSection = sections.find((s) => s.type === 'savings');
 
-    // Keep the income rows intact while projecting only income paid into spending accounts.
-    const savingsInterest = Array<number>(12).fill(0);
-    for (const group of incomeSection?.groups ?? []) {
-      for (const item of group.items) {
-        item.months.forEach((month, i) => {
-          savingsInterest[i] += month.savingsInterest ?? 0;
-        });
-      }
-    }
     const incomeTotals = incomeSection ? calculateSectionTotals(incomeSection.groups) : null;
     const expenseTotals = expenseSection ? calculateSectionTotals(expenseSection.groups) : null;
     const savingsTotals = savingsSection ? calculateSectionTotals(savingsSection.groups) : null;
@@ -208,7 +200,7 @@ export default function BudgetSpreadsheet({
     for (let i = 0; i < 12; i++) {
       // Monthly cash flow = Income - Expenses - Savings
       const monthIncomeBudget = incomeTotals?.months[i]?.budget || 0;
-      const monthIncomeActual = (incomeTotals?.months[i]?.actual || 0) - savingsInterest[i];
+      const monthIncomeActual = incomeTotals?.months[i]?.actual || 0;
       const monthExpenseBudget = expenseTotals?.months[i]?.budget || 0;
       const monthExpenseActual = expenseTotals?.months[i]?.actual || 0;
       const monthSavingsBudget = savingsTotals?.months[i]?.budget || 0;
@@ -257,8 +249,7 @@ export default function BudgetSpreadsheet({
       });
 
       // Calculate expected end from recorded activity for actual months and plans for forecast months.
-      const expectedIncome =
-        calculateExpectedSectionTotal(incomeSection, i) - (i <= maxActualMonth ? savingsInterest[i] : 0);
+      const expectedIncome = calculateExpectedSectionTotal(incomeSection, i);
       const expectedExpense = calculateExpectedSectionTotal(expenseSection, i);
       const expectedSavings = calculateExpectedSectionTotal(savingsSection, i);
 
@@ -430,7 +421,7 @@ export default function BudgetSpreadsheet({
                           <tr className="group-row">
                             <td className="category-name group-name" onClick={() => toggleGroup(group.id)}>
                               <span className={`chevron ${isGroupCollapsed ? 'collapsed' : ''}`}>▼</span>
-                              {group.name}
+                              {budgetGroupName(group, t)}
                             </td>
                             <td className="cell budget">{formatCurrency(groupTotals.annual.budget, true)}</td>
                             <td className="cell actual">{formatCurrency(groupTotals.annual.actual, true)}</td>
@@ -457,7 +448,7 @@ export default function BudgetSpreadsheet({
 
                               return (
                                 <tr key={item.id} className="item-row">
-                                  <td className="category-name item-name">{item.name}</td>
+                                  <td className="category-name item-name">{budgetItemName(item, t)}</td>
                                   <td className="cell budget">{formatCurrency(totalBudget)}</td>
                                   <td className={`cell actual ${actualColorClass}`}>
                                     {formatCurrency(monthlyTotal.actual)}

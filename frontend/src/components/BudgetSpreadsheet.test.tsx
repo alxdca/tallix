@@ -70,6 +70,26 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe('French budget labels', () => {
+  it.each([
+    ['system-interest-income', 'Interest income', 'Revenus d’intérêts'],
+    ['system-interest-income', 'Intérêts du livret', 'Intérêts du livret'],
+    ['personal-interest', 'Interest income', 'Interest income'],
+  ])('displays %s with stored name %s without changing the budget', (slug, name, expected) => {
+    localStorage.setItem('tallix_locale', 'fr');
+    const income = sections('income');
+    const group = income[0].groups[0];
+    group.name = 'Income';
+    group.slug = 'system-income';
+    group.items[0] = { ...group.items[0], slug, name };
+
+    const container = renderSpreadsheet({ sections: income });
+    expect(container.querySelector('.group-name')?.textContent).toContain('Revenus');
+    expect(container.querySelector('.item-name')?.textContent).toBe(expected);
+    expect(group.items[0].name).toBe(name);
+  });
+});
+
 describe('budget spreadsheet month display', () => {
   it.each([
     'income',
@@ -137,13 +157,14 @@ describe('budget spreadsheet month display', () => {
 });
 
 describe('available funds forecasts', () => {
-  it('shows all interest as income but carries only spendable interest into forecasts', () => {
+  it('carries payment account interest from the budget into available funds once', () => {
     const income = sections('income');
     const item = income[0].groups[0].items[0];
     item.months = Array.from({ length: 12 }, () => ({ actual: 0, budget: 0 }));
-    item.months[8] = { actual: 125, savingsInterest: 100, budget: 0 };
+    item.slug = 'system-interest-income';
+    item.months[8] = { actual: 25, budget: 0 };
     const container = renderSpreadsheet({ sections: income });
-    expect(monthCells(container, '.item-row')[8].textContent).toContain(formatCurrency(125));
+    expect(monthCells(container, '.item-row')[8].textContent).toContain(formatCurrency(25));
     expect(monthCells(container, '.end-of-month')[8].textContent).toBe(formatCurrency(1025, true));
     expect(monthCells(container, '.start-of-month')[9].textContent).toBe(formatCurrency(1025, true));
   });

@@ -46,9 +46,9 @@ beforeEach(() => {
 });
 
 describe('year-end balance projections', () => {
-  it('excludes savings interest from the monthly spending projection', () => {
-    const card = renderCard({ expectedIncomeBreakdown: { ...breakdown(48125, 2000), savingsInterest: 125 } });
-    expect(card.querySelector('.balance-projection-secondary')?.textContent).toBe(formatCurrency(7000, true));
+  it('adds payment account interest to the monthly projection once', () => {
+    const card = renderCard({ expectedIncomeBreakdown: breakdown(48125, 2000) });
+    expect(card.querySelector('.balance-projection-secondary')?.textContent).toBe(formatCurrency(7125, true));
   });
 
   it('keeps the full projection and excludes unspent yearly income, expenses and savings from the monthly projection', () => {

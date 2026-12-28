@@ -3,7 +3,6 @@ import { useFormatCurrency } from '../hooks/useFormatCurrency';
 import type { AnnualTotals } from '../types';
 
 interface ExpectedBreakdown {
-  savingsInterest?: number;
   monthlyByMonth: number[];
   monthlyExpected: number;
   yearlyRemaining: number;
@@ -45,7 +44,6 @@ export default function Header({
   const monthlyRemainingBalance =
     initialBalance +
     expectedIncomeBreakdown.monthlyExpected -
-    (expectedIncomeBreakdown.savingsInterest ?? 0) -
     expectedExpensesBreakdown.monthlyExpected -
     expectedSavingsBreakdown.monthlyExpected;
 

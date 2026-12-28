@@ -14,10 +14,12 @@ import { useAuth } from '../contexts/AuthContext';
 import { useI18n } from '../contexts/I18nContext';
 import type { BudgetGroup } from '../types';
 import { formatDateDisplay, getTodayDisplay, isValidDateFormat, parseDateInput } from '../utils';
+import { localizeBudgetGroups } from '../utils/budgetLabels';
 import { getErrorMessage } from '../utils/errorMessages';
 import { logger } from '../utils/logger';
 import CategoryCombobox from './CategoryCombobox';
 import ThirdPartyAutocomplete from './ThirdPartyAutocomplete';
+import { isSavingsInterest } from './transactionFormUtils';
 
 interface BulkImportModalProps {
   isOpen: boolean;
@@ -124,7 +126,8 @@ export default function BulkImportModal({ isOpen, onClose, yearId, groups, onImp
   const [skipPreprocessing, setSkipPreprocessing] = useState(false);
 
   // Track newly created items during this session
-  const [localGroups, setLocalGroups] = useState<BudgetGroup[]>(groups);
+  const [storedGroups, setLocalGroups] = useState<BudgetGroup[]>(groups);
+  const localGroups = useMemo(() => localizeBudgetGroups(storedGroups, t), [storedGroups, t]);
 
   // Update localGroups when groups prop changes
   React.useEffect(() => {
@@ -374,12 +377,16 @@ export default function BulkImportModal({ isOpen, onClose, yearId, groups, onImp
     const normalized = categoryName.toLowerCase().trim();
 
     // Try exact match first
-    const exactMatch = allItems.find((item) => item.name.toLowerCase() === normalized);
+    const exactMatch = allItems.find(
+      (item) => item.name.toLowerCase() === normalized || item.storedName.toLowerCase() === normalized
+    );
     if (exactMatch) return { id: exactMatch.id, groupType: exactMatch.groupType };
 
     // Try partial match (category name contains or is contained in item name)
-    const partialMatch = allItems.find(
-      (item) => item.name.toLowerCase().includes(normalized) || normalized.includes(item.name.toLowerCase())
+    const partialMatch = allItems.find((item) =>
+      [item.name, item.storedName].some(
+        (name) => name.toLowerCase().includes(normalized) || normalized.includes(name.toLowerCase())
+      )
     );
     if (partialMatch) return { id: partialMatch.id, groupType: partialMatch.groupType };
 
@@ -1398,7 +1405,7 @@ export default function BulkImportModal({ isOpen, onClose, yearId, groups, onImp
                 };
 
                 // Calculate totals considering isIncome flag:
-                // - Income category items: always income
+                // - Exclude interest retained in savings from cash flow
                 // - Expense category items with isIncome=true: refund (reduces expenses)
                 // - Expense category items with isIncome=false: expense
                 let totalIncome = 0;
@@ -1407,7 +1414,7 @@ export default function BulkImportModal({ isOpen, onClose, yearId, groups, onImp
                 for (const t of selected) {
                   const groupType = getGroupType(t.itemId);
                   if (groupType === 'income') {
-                    totalIncome += t.amount;
+                    if (!isSavingsInterest(t, incomeItems, paymentMethods)) totalIncome += t.amount;
                   } else {
                     // For expense/savings categories
                     if (t.isIncome) {

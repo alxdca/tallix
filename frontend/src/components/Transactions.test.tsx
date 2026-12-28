@@ -51,7 +51,10 @@ const groups: BudgetGroup[] = [
     slug: 'income-group',
     type: 'income',
     sortOrder: 0,
-    items: [{ id: 10, name: 'Salary', slug: 'salary', yearlyBudget: 0, months: [] }],
+    items: [
+      { id: 10, name: 'Salary', slug: 'salary', yearlyBudget: 0, months: [] },
+      { id: 11, name: 'Interest income', slug: 'system-interest-income', yearlyBudget: 0, months: [] },
+    ],
   },
   {
     id: 2,
@@ -282,6 +285,45 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   document.body.innerHTML = '';
+});
+
+describe('interest income', () => {
+  it('keeps savings interest in the ledger but counts only payment interest in cash flow', async () => {
+    const interest = { groupType: 'income' as const, itemId: 11, itemName: 'Interest income' };
+    const { container } = await renderTransactions([
+      transaction({ ...interest, id: 1, paymentMethodId: 200, amount: 16000 }),
+      transaction({ ...interest, id: 2, paymentMethodId: 100, amount: 25 }),
+    ]);
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(2);
+    expect(container.querySelector('.summary-item.income .summary-value')?.textContent).toBe('25.00');
+    expect(container.querySelector('.summary-item.balance .summary-value')?.textContent).toBe('25.00');
+  });
+
+  it.each([
+    ['fr', 'Revenus d’intérêts'],
+    ['en', 'Interest income'],
+  ])('uses the %s label in the picker, ledger and filter', async (locale, label) => {
+    localStorage.setItem('tallix_locale', locale);
+    const interest = transaction({
+      id: 2,
+      groupType: 'income',
+      groupName: 'Income Group',
+      itemId: 11,
+      itemName: 'Interest income',
+      paymentMethodId: 200,
+    });
+    const { container } = await renderTransactions([interest, transaction()]);
+    const category = selectByClass(container, 'category-select');
+    const options = Array.from(category.querySelectorAll('option[value="11"]'));
+    expect(options.map((option) => option.textContent)).toEqual(Array(2).fill(`Income Group → ${label}`));
+
+    const filter = selectByClass(container, 'category-filter-hierarchical');
+    const option = Array.from(filter.options).find((option) => option.textContent?.trim() === label);
+    expect(option).toBeDefined();
+    change(filter, option!.value);
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(container.querySelector('tbody .category-cell')?.textContent).toBe(`Income Group → ${label}`);
+  });
 });
 
 describe('transfer rows', () => {

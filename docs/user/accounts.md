@@ -29,7 +29,12 @@ Savings accounts are excluded from some projections that focus on spending accou
 
 In **Transactions**, select the account that received the credit and choose **Interest income** under Income. Enter the posting date and positive amount shown on your statement, then save. Tallix includes this category in each budget year. You can also select it when reviewing an import.
 
-Interest increases the account balance and income. On a savings or investment account it also increases current net worth without counting as a savings contribution or increasing available spending funds. Interest paid to a payment account is available to spend.
+Tallix uses the receiving account to decide how to treat interest. For a linked payment method, the funding account determines the result.
+
+- **Payment account** — Interest counts as income and increases available funds in the accounting month.
+- **Savings or investment account** — Interest increases the account balance and net worth. It stays out of budget income, available funds and savings contributions.
+
+When planning income, enter only the interest you expect to receive in payment accounts. If you move interest from savings to a payment account later, record a transfer. The money becomes available to spend when it arrives.
 
 ## Settlement day
 

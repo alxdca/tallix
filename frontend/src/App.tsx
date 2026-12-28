@@ -34,7 +34,6 @@ import { getErrorMessage } from './utils/errorMessages';
 import { logger } from './utils/logger';
 
 interface ExpectedBreakdown {
-  savingsInterest?: number;
   monthlyByMonth: number[];
   monthlyExpected: number;
   yearlyRemaining: number;
@@ -150,7 +149,6 @@ function AppContent() {
           const expected = i < currentMonthIndex ? actual : actual !== 0 ? actual : budget;
           section.monthlyByMonth[i] += expected;
           section.monthlyExpected += expected;
-          if (month?.savingsInterest) section.savingsInterest = (section.savingsInterest ?? 0) + month.savingsInterest;
         }
 
         const yearlyBudget = item.yearlyBudget || 0;

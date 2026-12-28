@@ -25,6 +25,7 @@ import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useFormatCurrency } from '../hooks/useFormatCurrency';
 import type { BudgetGroup } from '../types';
 import { formatDateDisplay, isValidDateFormat, parseDateInput } from '../utils';
+import { localizeBudgetGroups } from '../utils/budgetLabels';
 import { logger } from '../utils/logger';
 import BulkImportModal from './BulkImportModal';
 import ConfirmDialog from './ConfirmDialog';
@@ -34,6 +35,7 @@ import TransferAccountOptions from './TransferAccountOptions';
 import {
   calculateAccountingPeriod,
   formatWithInstitution,
+  isSavingsInterest,
   normalizeThirdParty,
   parseAccountString,
   transferDestinationPeriod,
@@ -192,7 +194,7 @@ type Filters = TransactionsFilters;
 export default function Transactions({
   year,
   yearId,
-  groups,
+  groups: budgetGroups,
   onTransactionsChanged,
   initialFilters,
   readOnly = false,
@@ -202,7 +204,8 @@ export default function Transactions({
   const formatCurrency = useFormatCurrency();
   const { dialogProps, confirm } = useConfirmDialog();
   const { t, monthNames } = useI18n();
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const groups = useMemo(() => localizeBudgetGroups(budgetGroups, t), [budgetGroups, t]);
+  const [storedTransactions, setTransactions] = useState<Transaction[]>([]);
   const [transfers, setTransfers] = useState<Transfer[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
@@ -288,6 +291,16 @@ export default function Transactions({
   const incomeItems = allItems.filter((i) => i.groupType === 'income');
   const expenseItems = allItems.filter((i) => i.groupType === 'expense');
   const savingsCategoryItems = allItems.filter((i) => i.groupType === 'savings');
+
+  const transactions = useMemo(() => {
+    const categories = new Map(allItems.map((item) => [item.id, item]));
+    return storedTransactions.map((transaction) => {
+      const item = transaction.itemId === null ? undefined : categories.get(transaction.itemId);
+      if (!item || (item.name === transaction.itemName && item.groupName === transaction.groupName)) return transaction;
+      return { ...transaction, itemName: item.name, groupName: item.groupName };
+    });
+  }, [storedTransactions, allItems]);
+
   // Get unique values for filter dropdowns (include transfer accounts)
   const uniquePaymentMethods = useMemo(() => {
     const methodIds = new Set<number>();
@@ -1255,7 +1268,9 @@ export default function Transactions({
 
   // Calculate totals (on filtered entries - only transactions affect budget)
   const filteredTx = filteredEntries.filter((e) => e.type === 'transaction').map((e) => e.transaction!);
-  const totalIncome = filteredTx.filter((t) => t.groupType === 'income').reduce((sum, t) => sum + t.amount, 0);
+  const totalIncome = filteredTx
+    .filter((t) => t.groupType === 'income' && !isSavingsInterest(t, incomeItems, paymentMethods))
+    .reduce((sum, t) => sum + t.amount, 0);
   const totalExpenses = filteredTx.filter((t) => t.groupType === 'expense').reduce((sum, t) => sum + t.amount, 0);
 
   // Calculate total moved to savings accounts (transfers where destination is a savings account)
@@ -1416,7 +1431,7 @@ export default function Transactions({
           isOpen={showImportModal}
           onClose={() => setShowImportModal(false)}
           yearId={yearId}
-          groups={groups}
+          groups={budgetGroups}
           onImportComplete={() => {
             loadTransactions();
             onTransactionsChanged?.();

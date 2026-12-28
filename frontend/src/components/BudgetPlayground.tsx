@@ -3,6 +3,7 @@ import { useI18n } from '../contexts/I18nContext';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useFormatCurrency } from '../hooks/useFormatCurrency';
 import type { BudgetGroup, BudgetItem, GroupType } from '../types';
+import { budgetGroupName, budgetItemName } from '../utils/budgetLabels';
 import ConfirmDialog from './ConfirmDialog';
 
 interface BudgetPlaygroundProps {
@@ -587,7 +588,7 @@ export default function BudgetPlayground({
                             <tr className="group-row">
                               <td className="category-cell sticky-col group-name" onClick={() => toggleGroup(group.id)}>
                                 <span className={`chevron ${!isGroupExpanded ? 'collapsed' : ''}`}>&#9660;</span>
-                                {group.name}
+                                {budgetGroupName(group, t)}
                               </td>
                               <td className="actions-cell" />
                               <td className="annual-total group-total">{formatCurrency(groupGrandTotal, true)}</td>
@@ -608,7 +609,7 @@ export default function BudgetPlayground({
 
                                 return (
                                   <tr key={item.id} className="item-row">
-                                    <td className="category-cell sticky-col item-name">{item.name}</td>
+                                    <td className="category-cell sticky-col item-name">{budgetItemName(item, t)}</td>
                                     <td className="actions-cell">
                                       {isQuickFilling ? (
                                         <div className="quick-fill-inline">

@@ -42,7 +42,7 @@ export const UNCLASSIFIED_ITEM_SLUG = 'non-classe';
 export const UNCLASSIFIED_SORT_ORDER = 9999;
 
 // Stable across year copies and backup restores, even if the display name changes.
-const INTEREST_ITEM_SLUG = 'system-interest-income';
+export const INTEREST_ITEM_SLUG = 'system-interest-income';
 
 // Savings category constants
 export const SAVINGS_GROUP_NAME = 'Savings';
@@ -239,7 +239,7 @@ async function getSavingsAccountTransactionTotals(
   const totalsMap = new Map<string, number>();
   for (const row of result) {
     if (row.paymentMethodId !== null) {
-      // Interest is earned income, not a contribution to the linked savings budget item.
+      // Track interest separately so it counts as neither spendable income nor a savings contribution.
       const key =
         row.groupType === 'income' && row.slug === INTEREST_ITEM_SLUG
           ? `interest-${row.itemId}-${row.month}`
@@ -280,7 +280,7 @@ function formatItem(
       const monthData = item.monthlyValues?.find((mv) => mv.month === i + 1);
       const transactionKey = `${item.id}-${i + 1}`;
       const transactionActual = transactionTotals.get(transactionKey) || 0;
-      const savingsInterest = savingsBalanceChanges.get(`interest-${transactionKey}`);
+      const savingsInterest = savingsBalanceChanges.get(`interest-${transactionKey}`) ?? 0;
 
       // For savings items, add balance changes from transfers and transactions on the savings account
       let savingsBalanceChange = 0;
@@ -291,8 +291,8 @@ function formatItem(
 
       return {
         budget: monthData ? parseFloat(monthData.budget) : 0,
-        actual: transactionActual + savingsBalanceChange,
-        ...(savingsInterest ? { savingsInterest } : {}),
+        // Only interest credited to payment accounts belongs in budget income.
+        actual: new Decimal(transactionActual).minus(savingsInterest).plus(savingsBalanceChange).toNumber(),
       };
     });
 
@@ -357,13 +357,11 @@ function calculateExpectedTotals(
   currentMonthIndex: number
 ): {
   income: number;
-  savingsInterest: number;
   expenses: number;
   savings: number;
 } {
   const totals = {
     income: new Decimal(0),
-    savingsInterest: new Decimal(0),
     expenses: new Decimal(0),
     savings: new Decimal(0),
   };
@@ -383,7 +381,6 @@ function calculateExpectedTotals(
         const value = i < currentMonthIndex ? actual : actual !== 0 ? actual : budget;
         if (group.type === 'income') {
           totals.income = totals.income.plus(value);
-          totals.savingsInterest = totals.savingsInterest.plus(monthData?.savingsInterest ?? 0);
         } else if (group.type === 'expense') {
           totals.expenses = totals.expenses.plus(value);
         } else {
@@ -408,7 +405,6 @@ function calculateExpectedTotals(
 
   return {
     income: totals.income.toNumber(),
-    savingsInterest: totals.savingsInterest.toNumber(),
     expenses: totals.expenses.toNumber(),
     savings: totals.savings.toNumber(),
   };
@@ -534,7 +530,6 @@ export async function getBudgetSummary(
 
   const remainingBalance = new Decimal(initialBalance)
     .plus(expectedTotals.income)
-    .minus(expectedTotals.savingsInterest)
     .minus(expectedTotals.expenses)
     .minus(expectedTotals.savings)
     .toNumber();

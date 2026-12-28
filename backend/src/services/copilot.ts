@@ -4,6 +4,7 @@ import type { DbClient } from '../db/index.js';
 import { budgetGroups, budgetItems, budgetYears, transactions } from '../db/schema.js';
 import { logger } from '../logger.js';
 import { getLanguageLLMName } from '../constants/languages.js';
+import { INTEREST_ITEM_SLUG } from './budget.js';
 
 // DeepSeek API configuration
 const DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY;
@@ -45,6 +46,7 @@ export interface TransactionData {
   groupName: string | null;
   groupType: 'income' | 'expense' | 'savings' | null;
   paymentMethodName: string | null;
+  isSavingsInterest: boolean;
   accountingMonth: number;
   accountingYear: number;
 }
@@ -379,7 +381,10 @@ async function fetchTransactions(
           group: true,
         },
       },
-      paymentMethodRel: true,
+      paymentMethodRel: {
+        columns: { name: true, isSavingsAccount: true },
+        with: { linkedPaymentMethod: { columns: { isSavingsAccount: true } } },
+      },
     },
     orderBy: desc(transactions.date),
     limit,
@@ -396,6 +401,8 @@ async function fetchTransactions(
     groupName: t.item?.group?.name || null,
     groupType: (t.item?.group?.type as 'income' | 'expense' | 'savings' | undefined) || null,
     paymentMethodName: t.paymentMethodRel?.name || null,
+    isSavingsInterest: t.item?.group?.type === 'income' && t.item.slug === INTEREST_ITEM_SLUG &&
+      (t.paymentMethodRel?.linkedPaymentMethod?.isSavingsAccount ?? t.paymentMethodRel?.isSavingsAccount ?? false),
     accountingMonth: t.accountingMonth,
     accountingYear: t.accountingYear,
   }));
@@ -720,7 +727,7 @@ function buildAnswererMessages(
       d,
       t.amount,
       t.accountingMonth,
-      t.categoryName || '',
+      t.isSavingsInterest ? `${t.categoryName} (retained interest)` : t.categoryName || '',
       t.thirdParty || '',
       (t.description && t.description !== t.thirdParty) ? t.description : '',
       t.paymentMethodName || '',
@@ -729,14 +736,14 @@ function buildAnswererMessages(
     return parts.join('|');
   });
 
-  // Pre-calculate totals
-  const totalExpense = transactions
+  const cashFlow = transactions.filter(t => !t.isSavingsInterest);
+  const totalExpense = cashFlow
     .filter(t => t.groupType === 'expense')
     .reduce((sum, t) => sum + t.amount, 0);
-  const totalIncome = transactions
+  const totalIncome = cashFlow
     .filter(t => t.groupType === 'income')
     .reduce((sum, t) => sum + t.amount, 0);
-  const totalSavings = transactions
+  const totalSavings = cashFlow
     .filter(t => t.groupType === 'savings')
     .reduce((sum, t) => sum + t.amount, 0);
   const totalAmount = totalIncome - totalExpense - totalSavings;
@@ -773,7 +780,7 @@ function buildAnswererMessages(
     // We use real transaction data (not monthly_values.actual which may not be synced)
     const actualByCategory = new Map<string, number>();
     const actualByType = new Map<string, number>();
-    for (const t of transactions) {
+    for (const t of cashFlow) {
       if (t.categoryName && t.accountingMonth <= currentMonth) {
         actualByCategory.set(t.categoryName, (actualByCategory.get(t.categoryName) || 0) + t.amount);
       }
@@ -802,7 +809,7 @@ function buildAnswererMessages(
       actualSoFar: { income: actualByType.get('income') || 0, expense: actualByType.get('expense') || 0, savings: actualByType.get('savings') || 0 },
     }, 'Blended projection computed');
 
-    budgetSection = compactBudgetDataForPrompt(budgetData, transactions);
+    budgetSection = compactBudgetDataForPrompt(budgetData, cashFlow);
     budgetSection += `
 Current month: ${currentMonth} (months 1-${currentMonth} use actual transaction data, months ${currentMonth + 1}-12 use planned budget)
 
@@ -823,6 +830,7 @@ Planned income: ${totalPlannedIncome.toFixed(2)}, Planned expenses: ${totalPlann
 Language: ${langName} (answer in this language)
 ${categoriesSection}
 Transactions (pipe-delimited, d=MM-DD date, a=amount, m=accounting month, c=category, tp=third party, ds=description, pm=payment method; trailing empty fields trimmed).
+Retained interest increases savings or investment balances. Exclude it from income, savings contributions and available funds.
 IMPORTANT: A NEGATIVE amount on an expense transaction means a REFUND (money received back), NOT a payment. For example, an expense transaction of -100 means a refund of 100, not a payment.
 ${txHeader}
 ${txRows.join('\n')}

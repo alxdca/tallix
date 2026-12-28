@@ -31,6 +31,7 @@ import { useI18n } from '../contexts/I18nContext';
 import { useSettings } from '../contexts/SettingsContext';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import type { BudgetGroup, BudgetItem } from '../types';
+import { budgetGroupName, budgetItemName } from '../utils/budgetLabels';
 import { getErrorMessage } from '../utils/errorMessages';
 import { logger } from '../utils/logger';
 import ConfirmDialog from './ConfirmDialog';
@@ -453,12 +454,13 @@ export default function Settings({ yearId, groups, onDataChanged, onBudgetRestor
     }
   };
 
-  const handleUpdateGroup = async (groupId: number) => {
+  const handleUpdateGroup = async (group: BudgetGroup) => {
     if (!editName.trim() || isSubmitting) return;
+    if (editName.trim() === budgetGroupName(group, t)) return cancelEdit();
 
     setIsSubmitting(true);
     try {
-      await updateGroup(groupId, {
+      await updateGroup(group.id, {
         name: editName.trim(),
         slug: slugify(editName),
       });
@@ -519,12 +521,13 @@ export default function Settings({ yearId, groups, onDataChanged, onBudgetRestor
     }
   };
 
-  const handleUpdateItem = async (itemId: number) => {
+  const handleUpdateItem = async (item: BudgetItem) => {
     if (!editName.trim() || isSubmitting) return;
+    if (editName.trim() === budgetItemName(item, t)) return cancelEdit();
 
     setIsSubmitting(true);
     try {
-      await updateItem(itemId, {
+      await updateItem(item.id, {
         name: editName.trim(),
         slug: slugify(editName),
       });
@@ -656,15 +659,15 @@ export default function Settings({ yearId, groups, onDataChanged, onBudgetRestor
   const startEditGroup = (group: BudgetGroup) => {
     setEditingGroup(group.id);
     setEditingItem(null);
-    setEditName(group.name);
+    setEditName(budgetGroupName(group, t));
     setAddingGroupTo(null);
     setAddingItemTo(null);
   };
 
-  const startEditItem = (item: { id: number; name: string }) => {
+  const startEditItem = (item: BudgetItem) => {
     setEditingItem(item.id);
     setEditingGroup(null);
-    setEditName(item.name);
+    setEditName(budgetItemName(item, t));
     setAddingGroupTo(null);
     setAddingItemTo(null);
   };
@@ -725,7 +728,7 @@ export default function Settings({ yearId, groups, onDataChanged, onBudgetRestor
   };
 
   const renderItem = (
-    item: { id: number; name: string; slug: string },
+    item: BudgetItem,
     groupItems: BudgetItem[],
     itemIndex: number,
     groupId: number,
@@ -748,13 +751,13 @@ export default function Settings({ yearId, groups, onDataChanged, onBudgetRestor
             value={editName}
             onChange={(e) => setEditName(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') handleUpdateItem(item.id);
+              if (e.key === 'Enter') handleUpdateItem(item);
               if (e.key === 'Escape') cancelEdit();
             }}
             // biome-ignore lint/a11y/noAutofocus: intentional UX - focus on edit
             autoFocus
           />
-          <button className="btn-icon save" onClick={() => handleUpdateItem(item.id)} title={t('common.save')}>
+          <button className="btn-icon save" onClick={() => handleUpdateItem(item)} title={t('common.save')}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <polyline points="20 6 9 17 4 12" />
             </svg>
@@ -805,7 +808,7 @@ export default function Settings({ yearId, groups, onDataChanged, onBudgetRestor
               </div>
             </>
           )}
-          <span className="item-name">{item.name}</span>
+          <span className="item-name">{budgetItemName(item, t)}</span>
           {!isSavingsGroup && (
             <div className="item-actions">
               <button className="btn-icon edit" onClick={() => startEditItem(item)} title={t('common.edit')}>
@@ -894,17 +897,13 @@ export default function Settings({ yearId, groups, onDataChanged, onBudgetRestor
                     value={editName}
                     onChange={(e) => setEditName(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter') handleUpdateGroup(group.id);
+                      if (e.key === 'Enter') handleUpdateGroup(group);
                       if (e.key === 'Escape') cancelEdit();
                     }}
                     // biome-ignore lint/a11y/noAutofocus: intentional UX - focus on edit
                     autoFocus
                   />
-                  <button
-                    className="btn-icon save"
-                    onClick={() => handleUpdateGroup(group.id)}
-                    title={t('common.save')}
-                  >
+                  <button className="btn-icon save" onClick={() => handleUpdateGroup(group)} title={t('common.save')}>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                       <polyline points="20 6 9 17 4 12" />
                     </svg>
@@ -940,7 +939,7 @@ export default function Settings({ yearId, groups, onDataChanged, onBudgetRestor
                       </svg>
                     </button>
                   </div>
-                  <span className="group-name">{group.name}</span>
+                  <span className="group-name">{budgetGroupName(group, t)}</span>
                   <div className="group-actions">
                     {/* Hide Add Item button for savings groups - items are auto-managed from savings accounts */}
                     {group.type !== 'savings' && (

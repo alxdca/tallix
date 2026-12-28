@@ -1,14 +1,15 @@
 import { readFileSync } from 'node:fs';
+import axios from 'axios';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { withTenantContext } from '../src/db/context.js';
 import type { DbClient } from '../src/db/index.js';
 import * as schema from '../src/db/schema.js';
 import { getAccountsForYear } from '../src/services/accounts.js';
 import { getAssets } from '../src/services/assets.js';
-import { createYear, getBudgetDataForYear, getBudgetSummary } from '../src/services/budget.js';
+import { createYear, getBudgetDataForYear, getBudgetSummary, updateMonthlyValue } from '../src/services/budget.js';
 import {
   bulkCreateTransactions,
   createTransaction,
@@ -86,7 +87,8 @@ describe('interest income', () => {
       { id: entry.id, groupType: 'income', amount: 125.5, paymentMethodId: savings.id, accountingMonth: 12 },
     ]);
     expect(await summary()).toMatchObject({
-      totalIncome: { actual: 125.5 },
+      totalIncome: { actual: 0 },
+      expectedIncome: 0,
       totalSavings: { actual: 0 },
       remainingBalance: 0,
     });
@@ -97,6 +99,7 @@ describe('interest income', () => {
     );
     expect(await summary()).toMatchObject({
       totalIncome: { actual: 12 },
+      expectedIncome: 12,
       totalSavings: { actual: 0 },
       remainingBalance: 12,
     });
@@ -125,28 +128,80 @@ describe('interest income', () => {
     const data = await run((tx) => getBudgetDataForYear(tx, year.year, budget.id, user.id));
     const incomeItems = data.groups.filter((group) => group.type === 'income').flatMap((group) => group.items);
     expect(incomeItems).toMatchObject([{ id: entry.itemId, slug: 'system-interest-income' }]);
+    expect(incomeItems[0].months[11].actual).toBe(50);
     expect((await list()).map((t) => t.itemId)).toEqual([entry.itemId, entry.itemId]);
     expect(await summary()).toMatchObject({
-      totalIncome: { actual: 175.5 },
+      totalIncome: { actual: 50 },
+      expectedIncome: 50,
       totalSavings: { actual: 20 },
       remainingBalance: 30,
     });
     expect((await accounts()).accounts.find((a) => a.id === savings.id)?.endOfYearBalance).toBe(145.5);
   });
 
-  it('uses the funding account for an interest credit entered through a linked payment method', async () => {
-    const { user, savings, add, credit, summary, accounts } = await setup();
-    const [linked] = await adminDb
+  it('follows the funding account for linked methods and excludes investment returns', async () => {
+    const { user, checking, savings, add, credit, summary, accounts } = await setup();
+    const [linkedSavings, linkedChecking, investment] = await adminDb
       .insert(schema.paymentMethods)
-      .values({ userId: user.id, name: 'Linked method', linkedPaymentMethodId: savings.id })
+      .values([
+        { userId: user.id, name: 'Linked savings', linkedPaymentMethodId: savings.id },
+        { userId: user.id, name: 'Linked checking', linkedPaymentMethodId: checking.id },
+        { userId: user.id, name: 'Brokerage', isSavingsAccount: true, savingsType: 'investissements' },
+      ])
       .returning();
-    await add({ ...credit, paymentMethodId: linked.id });
+    await add({ ...credit, paymentMethodId: linkedSavings.id });
+    await add({ ...credit, paymentMethodId: linkedChecking.id, amount: 0.15 });
+    await add({ ...credit, paymentMethodId: investment.id, amount: 16000 });
     expect(await summary()).toMatchObject({
-      totalIncome: { actual: 125.5 },
+      totalIncome: { actual: 0.15 },
+      expectedIncome: 0.15,
       totalSavings: { actual: 0 },
-      remainingBalance: 0,
+      remainingBalance: 0.15,
     });
-    expect((await accounts()).accounts.find((a) => a.id === savings.id)?.endOfYearBalance).toBe(125.5);
+    const balances = (await accounts()).accounts;
+    expect(balances.find((a) => a.id === savings.id)?.endOfYearBalance).toBe(125.5);
+    expect(balances.find((a) => a.id === checking.id)?.endOfYearBalance).toBe(0.15);
+    expect(balances.find((a) => a.id === investment.id)?.endOfYearBalance).toBe(16000);
+  });
+
+  it('keeps planned payment interest until interest actually reaches a payment account', async () => {
+    const { budget, checking, run, credit, add, summary } = await setup(new Date().getFullYear());
+    await run((tx) => updateMonthlyValue(tx, credit.itemId, 12, { budget: 30 }, budget.id));
+    await add();
+    expect(await summary()).toMatchObject({ totalIncome: { actual: 0 }, expectedIncome: 30, remainingBalance: 30 });
+    await add({ ...credit, paymentMethodId: checking.id, amount: 28 });
+    expect(await summary()).toMatchObject({ totalIncome: { actual: 28 }, expectedIncome: 28, remainingBalance: 28 });
+  });
+
+  it('keeps retained interest visible to Copilot without adding it to cash flow', async () => {
+    const { user, budget, year, checking, run, credit, add } = await setup();
+    await add({ ...credit, date: '2025-01-01' });
+    await add({ ...credit, date: '2025-01-01', paymentMethodId: checking.id, amount: 10 });
+    vi.stubEnv('DEEPSEEK_API_KEY', 'test-key');
+    const response = (content: object) => ({ data: { choices: [{ message: { content: JSON.stringify(content) } }] } });
+    const post = vi
+      .spyOn(axios, 'post')
+      .mockResolvedValueOnce(response({ needsTransactions: true, needsBudgetData: true }))
+      .mockResolvedValue(response({ summary: 'Test', why: [], confidence: 'high' }));
+    try {
+      const { askCopilot } = await import('../src/services/copilot.js');
+      await run((tx) =>
+        askCopilot(tx, 'How much income?', {
+          userId: user.id,
+          budgetId: budget.id,
+          currentYear: year.year,
+          language: 'en',
+          country: 'CH',
+        })
+      );
+      const prompt = post.mock.calls[1][1] as { messages: { content: string }[] };
+      expect(prompt.messages[0].content).toContain('125.5');
+      expect(prompt.messages[0].content).toContain('Total income: 10.00');
+      expect(prompt.messages[0].content).toContain('Projected income: 10.00');
+    } finally {
+      post.mockRestore();
+      vi.unstubAllEnvs();
+    }
   });
 
   it('carries the category and account balance forward once, without copying income', async () => {

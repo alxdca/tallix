@@ -221,6 +221,7 @@ const translations: Record<Locale, Record<string, any>> = {
     },
     budget: {
       income: 'Income',
+      interestIncome: 'Interest income',
       expenses: 'Expenses',
       savings: 'Savings',
       unclassified: 'Unclassified',
@@ -893,6 +894,7 @@ const translations: Record<Locale, Record<string, any>> = {
     },
     budget: {
       income: 'Revenus',
+      interestIncome: 'Revenus d’intérêts',
       expenses: 'Dépenses',
       savings: 'Épargne',
       unclassified: 'Non catégorisé',
