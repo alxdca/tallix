@@ -152,6 +152,9 @@ vi.mock('./components/UserSettings', () => ({
   default: (props: any) => (
     <div data-testid="user-settings">
       User settings active {props.activeBudgetId}
+      <button type="button" onClick={() => props.onUserDeleted('morgan')}>
+        Delete Morgan
+      </button>
       <button type="button" onClick={() => void props.onDeleteYear(2026, props.activeBudgetId).catch(() => undefined)}>
         Delete year 2026
       </button>
@@ -449,6 +452,22 @@ describe('budget and year selection', () => {
     expect(mockedApi.fetchBudgetData).toHaveBeenCalledWith(2030);
     expect(mockedApi.fetchBudgetSummary).toHaveBeenCalledWith(2030);
     expect(mockedApi.fetchAccounts).toHaveBeenCalledWith(2030);
+  });
+
+  it('leaves a deleted user’s shared budget and removes it from the selector', async () => {
+    mockedApi.fetchBudgets.mockResolvedValueOnce({
+      budgets: [accessibleBudgets[0], { ...accessibleBudgets[2], ownerId: 'morgan' }],
+      defaultBudgetId: 1,
+    });
+    const { container } = await renderApp();
+    changeBudget(container, '3');
+    await waitForText(container, 'Header 2027 remaining 2727');
+    click(container, 'My account');
+    click(container, 'Delete Morgan');
+    await waitForText(container, 'User settings active 1');
+    expect(container.querySelector('option[value="3"]')).toBeNull();
+    expect(localStorage.getItem(api.ACTIVE_BUDGET_KEY)).toBe('1');
+    expect(localStorage.getItem('tallix_active_budget_year:3')).toBeNull();
   });
 
   it('keeps the current budget selected when budget creation fails', async () => {

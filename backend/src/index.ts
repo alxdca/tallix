@@ -1,16 +1,17 @@
-import cors from 'cors';
-import { sql, eq } from 'drizzle-orm';
-import express from 'express';
 import bcrypt from 'bcrypt';
+import cors from 'cors';
+import { eq, sql } from 'drizzle-orm';
+import express from 'express';
 import { validateJwtSecretAtStartup } from './config/security.js';
-import { rawDb as db } from './db/index.js';
 import { withUserContext } from './db/context.js';
-import { users, budgets } from './db/schema.js';
+import { rawDb as db } from './db/index.js';
+import { budgets, users } from './db/schema.js';
 import logger from './logger.js';
 import { requireAuth } from './middleware/auth.js';
 import { requireBudget, requireBudgetOwner, requireBudgetWrite } from './middleware/budget.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import accountsRoutes from './routes/accounts.js';
+import adminUsersRoutes from './routes/adminUsers.js';
 import assetsRoutes from './routes/assets.js';
 import authRoutes from './routes/auth.js';
 import backupRoutes from './routes/backup.js';
@@ -91,7 +92,7 @@ async function checkDbRole() {
       WHERE rolname = current_user
     `);
     const row = result[0] as { role: string; rolbypassrls: boolean; rolsuper: boolean } | undefined;
-    
+
     if (!row) {
       logger.warn('Could not determine database role information');
       return;
@@ -99,7 +100,7 @@ async function checkDbRole() {
 
     const isUnsafeRole = row.rolbypassrls || row.rolsuper;
     const allowUnsafeRole = process.env.ALLOW_UNSAFE_DB_ROLE === 'true';
-    
+
     if (isUnsafeRole) {
       const logContext = {
         role: row.role,
@@ -116,7 +117,7 @@ async function checkDbRole() {
         logger.error(
           logContext,
           'FATAL: Database role can bypass RLS. Application cannot start with a privileged role. ' +
-          'Use a non-superuser role without BYPASSRLS, or set ALLOW_UNSAFE_DB_ROLE=true for local development only.'
+            'Use a non-superuser role without BYPASSRLS, or set ALLOW_UNSAFE_DB_ROLE=true for local development only.'
         );
         process.exit(1);
       }
@@ -146,10 +147,11 @@ const corsOptions = {
 app.use(cors(corsOptions));
 app.use(express.json({ limit: '10mb' }));
 
-// Public routes (no auth required)
+// Auth routes enforce authentication per endpoint.
 app.use('/api/auth', authRoutes);
 
 // Protected routes (auth required)
+app.use('/api/admin/users', adminUsersRoutes);
 app.use('/api/budgets', requireAuth, budgetsRoutes);
 app.use('/api/budget', requireAuth, requireBudget, requireBudgetWrite, budgetRoutes);
 app.use('/api/copilot', requireAuth, requireBudget, copilotRoutes);
@@ -176,7 +178,7 @@ async function startServer() {
   validateJwtSecretAtStartup();
   await checkDbRole();
   await seedDemoUser();
-  
+
   app.listen(PORT, () => {
     logger.info({ port: PORT }, '🚀 Backend server running');
     logger.info({ url: `http://localhost:${PORT}/api/budget` }, '📊 Budget API available');

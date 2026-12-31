@@ -74,14 +74,12 @@ async function withIsolatedMigratedDb<T>(
 
 test('yearly split migration preserves moved year data and copied shares', async () => {
   await withIsolatedMigratedDb(async (db) => {
-    const [owner] = await db
-      .insert(users)
-      .values({ email: 'yearly-migration-owner@test.com', passwordHash: 'hash', name: 'Owner' })
-      .returning();
-    const [collaborator] = await db
-      .insert(users)
-      .values({ email: 'yearly-migration-collab@test.com', passwordHash: 'hash', name: 'Collaborator' })
-      .returning();
+    const [owner] = await db.execute<{ id: string }>(sql`
+      INSERT INTO users (email, password_hash, name) VALUES ('yearly-migration-owner@test.com', 'hash', 'Owner') RETURNING id
+    `);
+    const [collaborator] = await db.execute<{ id: string }>(sql`
+      INSERT INTO users (email, password_hash, name) VALUES ('yearly-migration-collab@test.com', 'hash', 'Collaborator') RETURNING id
+    `);
 
     const [budget] = await db.execute<{ id: number }>(sql`
       INSERT INTO budgets (user_id, description, start_year)
@@ -414,10 +412,9 @@ test('yearly split migration keeps the current calendar year on the original bud
     const [{ currentYear }] = await db.execute<{ currentYear: number }>(
       sql`SELECT EXTRACT(YEAR FROM now())::integer AS "currentYear"`
     );
-    const [owner] = await db
-      .insert(users)
-      .values({ email: 'yearly-migration-current-owner@test.com', passwordHash: 'hash', name: 'Owner' })
-      .returning();
+    const [owner] = await db.execute<{ id: string }>(sql`
+      INSERT INTO users (email, password_hash, name) VALUES ('yearly-migration-current-owner@test.com', 'hash', 'Owner') RETURNING id
+    `);
     const [budget] = await db.execute<{ id: number }>(sql`
       INSERT INTO budgets (user_id, description, start_year)
       VALUES (${owner.id}, 'Current year wins', ${currentYear - 1})

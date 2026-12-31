@@ -18,6 +18,8 @@ import {
 export const users = pgTable('users', {
   id: uuid('id').primaryKey().defaultRandom(),
   email: varchar('email', { length: 255 }).notNull().unique(),
+  isAdmin: boolean('is_admin').notNull().default(false),
+  sessionVersion: integer('session_version').notNull().default(0),
   passwordHash: varchar('password_hash', { length: 255 }).notNull(),
   name: varchar('name', { length: 255 }),
   language: varchar('language', { length: 10 }).default('fr').notNull(),

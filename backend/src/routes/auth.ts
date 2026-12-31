@@ -1,15 +1,8 @@
 import { Router, type Router as RouterType } from 'express';
-import {
-  login,
-  register,
-  verifyToken,
-  getUserById,
-  changePassword,
-  updateUser,
-  getSetupStatus,
-} from '../services/auth.js';
-import logger from '../logger.js';
 import { VALID_LANGUAGE_CODES } from '../constants/languages.js';
+import logger from '../logger.js';
+import { requireAuth } from '../middleware/auth.js';
+import { changePassword, login, updateUser } from '../services/auth.js';
 
 const router: RouterType = Router();
 
@@ -26,82 +19,23 @@ router.post('/login', async (req, res) => {
     logger.info({ email }, 'User logged in');
     res.json(result);
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Login failed';
     logger.warn({ error }, 'Login failed');
-    if (message === 'Initial setup required') {
-      res.status(403).json({ error: message });
-      return;
-    }
     res.status(401).json({ error: 'Invalid email or password' });
   }
 });
 
-// Register
-router.post('/register', async (req, res) => {
-  try {
-    const { email, password, name } = req.body;
-
-    if (!email || !password) {
-      return res.status(400).json({ error: 'Email and password are required' });
-    }
-
-    if (password.length < 8) {
-      return res.status(400).json({ error: 'Password must be at least 8 characters' });
-    }
-
-    const result = await register(email, password, name);
-    logger.info({ email }, 'User registered');
-    res.status(201).json(result);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Registration failed';
-    logger.warn({ error }, 'Registration failed');
-    res.status(400).json({ error: message });
-  }
+router.get('/me', requireAuth, (req, res) => {
+  res.json({ user: req.user });
 });
 
-// Verify token / get current user
-router.get('/me', async (req, res) => {
-  try {
-    const authHeader = req.headers.authorization;
-    if (!authHeader?.startsWith('Bearer ')) {
-      return res.status(401).json({ error: 'No token provided' });
-    }
-
-    const token = authHeader.substring(7);
-    const { userId } = verifyToken(token);
-    const user = await getUserById(userId);
-
-    if (!user) {
-      return res.status(401).json({ error: 'User not found' });
-    }
-
-    res.json({ user });
-  } catch {
-    res.status(401).json({ error: 'Invalid token' });
-  }
-});
-
-// Setup status (no auth required)
-router.get('/setup', async (_req, res) => {
-  try {
-    const status = await getSetupStatus();
-    res.json(status);
-  } catch (error) {
-    logger.warn({ error }, 'Setup status failed');
-    res.status(500).json({ error: 'Failed to determine setup status' });
-  }
+router.get('/setup', (_req, res) => {
+  res.json({ demoMode: process.env.MODE === 'demo' });
 });
 
 // Update user settings
-router.patch('/me', async (req, res) => {
+router.patch('/me', requireAuth, async (req, res) => {
   try {
-    const authHeader = req.headers.authorization;
-    if (!authHeader?.startsWith('Bearer ')) {
-      return res.status(401).json({ error: 'No token provided' });
-    }
-
-    const token = authHeader.substring(7);
-    const { userId } = verifyToken(token);
+    const userId = req.user!.id;
 
     const { name, language, country } = req.body;
 
@@ -126,15 +60,9 @@ router.patch('/me', async (req, res) => {
 });
 
 // Change password
-router.post('/change-password', async (req, res) => {
+router.post('/change-password', requireAuth, async (req, res) => {
   try {
-    const authHeader = req.headers.authorization;
-    if (!authHeader?.startsWith('Bearer ')) {
-      return res.status(401).json({ error: 'No token provided' });
-    }
-
-    const token = authHeader.substring(7);
-    const { userId } = verifyToken(token);
+    const userId = req.user!.id;
 
     const { currentPassword, newPassword } = req.body;
 

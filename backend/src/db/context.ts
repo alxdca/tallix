@@ -80,9 +80,7 @@ export async function withTenantContext<T>(
  */
 export async function withUserContext<T>(userId: string, callback: (tx: DbClient) => Promise<T>): Promise<T> {
   return await db.transaction(async (tx) => {
-    // Set RLS context variable for user
-    // Note: SET LOCAL does not support parameterized queries, so we use sql.raw
-    await tx.execute(sql.raw(`SET LOCAL app.user_id = '${userId}'`));
+    await tx.execute(sql`SELECT set_config('app.user_id', ${userId}, true)`);
 
     // Store context in AsyncLocalStorage
     const context: TenantContext = { userId, budgetId: null, transaction: tx };

@@ -7439,28 +7439,6 @@ td.zero {
   cursor: not-allowed;
 }
 
-.login-footer {
-  padding: 24px 40px 32px;
-  text-align: center;
-  border-top: 1px solid var(--border-subtle);
-  background: var(--bg-tertiary);
-}
-
-.login-switch {
-  font-family: var(--font-sans);
-  font-size: 0.9375rem;
-  color: var(--accent-budget-light);
-  background: none;
-  border: none;
-  cursor: pointer;
-  transition: color var(--transition-fast);
-}
-
-.login-switch:hover {
-  color: var(--text-primary);
-  text-decoration: underline;
-}
-
 /* ========================================
    Confirm Dialog
    ======================================== */
@@ -7706,6 +7684,26 @@ td.zero {
 .user-settings-budget-current {
   color: var(--text-muted);
   font-size: 0.75rem;
+}
+
+.admin-users {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+
+.admin-users .section-title,
+.admin-users p {
+  margin: 0;
+}
+
+.admin-users > .btn-primary {
+  align-self: flex-start;
+}
+
+.admin-users .user-settings-budget-details {
+  flex-basis: 100%;
 }
 
 /* Account opening links and calculated closing column */

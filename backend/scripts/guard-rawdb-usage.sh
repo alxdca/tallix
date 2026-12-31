@@ -15,7 +15,7 @@ set -euo pipefail
 ALLOWED_FILES=(
   "src/db/index.ts"          # Defines rawDb export
   "src/db/context.ts"        # Context implementation needs rawDb for transaction management
-  "src/services/auth.ts"     # Pre-auth operations (login, register) lack user context
+  "src/services/auth.ts"     # Login, session lookup and administrator user provisioning
   "src/index.ts"             # Startup checks (DB role verification) before app starts
   "tests/rls-enforcement.test.ts"  # Test infrastructure needs rawDb for setup/teardown
 )

@@ -139,7 +139,25 @@ cd backend
 pnpm db:migrate
 ```
 
-### 5. Start development servers
+### 5. Set up the first administrator
+
+On upgrade, migration `0038` assigns the administrator role to the original first account and requires it to sign in again. Check that the earliest account belongs to the intended administrator before upgrading. If the earliest timestamp is tied or the first account is the demo or unclaimed placeholder, the migration leaves the role unassigned.
+
+For a new installation or one with no administrator, run this once from `backend/` in Bash or Zsh. Enter the password at the hidden prompt. Use at least eight characters and at most 72 UTF-8 bytes.
+
+```bash
+printf 'Administrator password (hidden) '
+read -rs admin_password
+printf '\n'
+printf '%s' "$admin_password" | pnpm admin:setup owner@example.com
+unset admin_password
+```
+
+For Docker, replace `pnpm admin:setup owner@example.com` with `docker compose -f docker-compose.prod.yml exec -T backend node dist/setupAdmin.js owner@example.com` from the project root. The command preserves the legacy placeholder's budgets, refuses a second administrator and is disabled in demo mode.
+
+Sign in and open **My account → Manage users** to add users, reset passwords or delete users. Public registration is disabled.
+
+### 6. Start development servers
 
 ```bash
 # From root directory - starts both frontend and backend
@@ -250,14 +268,20 @@ pnpm test
 
 ## API Endpoints
 
-All endpoints below (except `/api/auth/*`) require a `Bearer` token.
+All endpoints below except login and demo status require a `Bearer` token.
 
 ### Auth
-- `POST /api/auth/register` - Register a new user
+- `GET /api/auth/setup` - Check demo mode
 - `POST /api/auth/login` - Login and receive JWT
 - `GET /api/auth/me` - Get current user from JWT
 - `PATCH /api/auth/me` - Update user profile (name, language, country)
 - `POST /api/auth/change-password` - Change password
+
+### User management (administrator only)
+- `GET /api/admin/users` - List users
+- `POST /api/admin/users` - Create a regular user
+- `PATCH /api/admin/users/:id/password` - Reset a user's password and revoke their sessions
+- `DELETE /api/admin/users/:id` - Permanently delete a user and their owned budgets
 
 ### Budget
 - `GET /api/budgets` - List owned and shared budgets

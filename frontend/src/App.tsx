@@ -341,6 +341,17 @@ function AppContent() {
     [handleBudgetChange]
   );
 
+  function handleUserDeleted(userId: string) {
+    const owned = availableBudgets.filter((budget) => budget.ownerId === userId);
+    if (!owned.length) return;
+    setAvailableBudgets((current) => current.filter((budget) => budget.ownerId !== userId));
+    for (const budget of owned) localStorage.removeItem(budgetYearKey(budget.id));
+    const fallback = availableBudgets.find((budget) => budget.role === 'owner');
+    if (fallback && owned.some((budget) => budget.id === Number(localStorage.getItem(ACTIVE_BUDGET_KEY)))) {
+      handleBudgetChange(fallback.id, 'user-settings', fallback);
+    }
+  }
+
   const protectReadOnly = (content: ReactNode) =>
     activeBudget?.role === 'read' ? (
       <fieldset className="read-only-surface" disabled>
@@ -362,6 +373,7 @@ function AppContent() {
           activeBudgetId={activeBudgetId}
           onCreateBudget={handleCreateBudget}
           onDeleteBudget={handleDeleteBudget}
+          onUserDeleted={handleUserDeleted}
           onCreateYear={handleCreateYear}
           onDeleteYear={handleDeleteYear}
         />

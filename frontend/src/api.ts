@@ -6,7 +6,6 @@ export const ACTIVE_BUDGET_KEY = 'tallix_active_budget_id';
 
 const ERROR_MESSAGE_TO_CODE: Record<string, string> = {
   'Invalid email or password': 'AUTH_INVALID_CREDENTIALS',
-  'Initial setup required': 'AUTH_INITIAL_SETUP_REQUIRED',
   'Email and password are required': 'AUTH_EMAIL_REQUIRED',
   'Password must be at least 8 characters': 'AUTH_PASSWORD_MIN',
   'No token provided': 'AUTH_NO_TOKEN',
@@ -830,6 +829,46 @@ export async function deleteTransfer(id: number): Promise<void> {
   await ensureOk(response, 'Failed to delete transfer');
 }
 
+export interface ManagedUser {
+  id: string;
+  email: string;
+  name: string | null;
+  isAdmin: boolean;
+}
+
+export interface UserProfile extends ManagedUser {
+  language: string;
+  country: string | null;
+}
+
+export async function fetchUsers(): Promise<ManagedUser[]> {
+  const response = await authFetch(`${API_BASE}/admin/users`, { cache: 'no-store' });
+  await ensureOk(response, 'Failed to fetch users');
+  return (await response.json()).users;
+}
+
+export async function createUser(email: string, password: string, name?: string): Promise<ManagedUser> {
+  const response = await authFetch(`${API_BASE}/admin/users`, {
+    method: 'POST',
+    body: JSON.stringify({ email, password, name }),
+  });
+  await ensureOk(response, 'Failed to create user');
+  return (await response.json()).user;
+}
+
+export async function resetUserPassword(id: string, newPassword: string): Promise<void> {
+  const response = await authFetch(`${API_BASE}/admin/users/${id}/password`, {
+    method: 'PATCH',
+    body: JSON.stringify({ newPassword }),
+  });
+  await ensureOk(response, 'Failed to reset password');
+}
+
+export async function deleteUser(id: string): Promise<void> {
+  const response = await authFetch(`${API_BASE}/admin/users/${id}`, { method: 'DELETE' });
+  await ensureOk(response, 'Failed to delete user');
+}
+
 // Change user password
 export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
   const response = await authFetch(`${API_BASE}/auth/change-password`, {
@@ -844,7 +883,7 @@ export async function updateUserSettings(updates: {
   name?: string;
   language?: string;
   country?: string;
-}): Promise<{ id: string; email: string; name: string | null; language: string; country: string | null }> {
+}): Promise<UserProfile> {
   const response = await authFetch(`${API_BASE}/auth/me`, {
     method: 'PATCH',
     body: JSON.stringify(updates),

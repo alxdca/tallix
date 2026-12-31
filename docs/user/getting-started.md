@@ -2,9 +2,11 @@
 
 This guide walks through the first time setup for a new budget.
 
-## 1. Create an account and log in
+## 1. Sign in
 
-- Use the signup/login screen to create your account.
+- Ask your Tallix administrator for an account. Sign in with your email and password.
+- Administrators can open **My account → Manage users** to add users, reset passwords or delete users. A reset signs the user out of existing sessions. Deletion permanently removes their budgets and payment methods, including budgets they shared with others. Transactions they entered in someone else's budget remain.
+- To change your own password, use **My account → Change password**.
 - The app stores your language and country preferences for formatting and AI imports.
 
 ## 2. Choose your budget and year

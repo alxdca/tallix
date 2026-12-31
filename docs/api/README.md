@@ -9,10 +9,21 @@ All endpoints are under `/api`.
 ## Auth
 
 - `POST /api/auth/login`
-- `POST /api/auth/register`
 - `GET /api/auth/me`
-- `GET /api/auth/setup`
+- `PATCH /api/auth/me`
+- `GET /api/auth/setup` — public demo status only
 - `POST /api/auth/change-password`
+
+## User management
+
+Only administrators can use these routes. No budget selection is required. Public signup is disabled.
+
+- `GET /api/admin/users` returns `{ users }` with each user's ID, email, name and admin status.
+- `POST /api/admin/users` accepts `{ email, password, name? }` and returns `{ user }` for a new regular user without a session token.
+- `PATCH /api/admin/users/:id/password` accepts `{ newPassword }` and revokes existing sessions.
+- `DELETE /api/admin/users/:id` permanently removes the user, their owned budgets, payment methods and shares.
+
+Administrator accounts cannot be deleted or reset through these routes. Passwords for new users and resets require at least eight characters and at most 72 UTF-8 bytes.
 
 ## Budget
 

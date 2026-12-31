@@ -22,7 +22,7 @@ Practical guide for developers working on this codebase. Read `RLS_IMPLEMENTATIO
 |------|--------|
 | `src/db/index.ts` | Defines the `rawDb` export |
 | `src/db/context.ts` | Implements `withUserContext`/`withTenantContext` using `rawDb` |
-| `src/services/auth.ts` | Pre-authentication operations (login, register) have no user context |
+| `src/services/auth.ts` | Login, session lookup and administrator user provisioning operate across users |
 | `src/index.ts` | Startup checks (DB role verification) before app accepts requests |
 | `tests/rls-enforcement.test.ts` | Test infrastructure needs `rawDb` for setup/teardown |
 

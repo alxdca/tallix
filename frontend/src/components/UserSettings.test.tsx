@@ -13,7 +13,13 @@ vi.mock('../api', async (importOriginal) => ({
 
 vi.mock('../contexts/AuthContext', () => ({
   useAuth: () => ({
-    user: { email: 'owner@example.com', name: 'Owner', language: localStorage.getItem('tallix_locale') || 'en' },
+    user: {
+      id: 'owner-1',
+      email: 'owner@example.com',
+      name: 'Owner',
+      language: localStorage.getItem('tallix_locale') || 'en',
+      isAdmin: auth.isAdmin,
+    },
     updateUser: vi.fn(),
   }),
 }));
@@ -27,6 +33,7 @@ vi.mock('../utils/logger', () => ({
   },
 }));
 
+const auth = vi.hoisted(() => ({ isAdmin: false }));
 const mountedRoots: Root[] = [];
 
 const budgets: AccessibleBudget[] = [
@@ -60,6 +67,7 @@ async function renderSettings(
 ) {
   const container = document.createElement('div');
   document.body.appendChild(container);
+  const onUserDeleted = vi.fn();
   const onCreateBudget = props.onCreateBudget ?? vi.fn().mockResolvedValue(undefined);
   const onCreateYear = props.onCreateYear ?? vi.fn().mockResolvedValue(undefined);
   const onDeleteYear = props.onDeleteYear ?? vi.fn().mockResolvedValue(undefined);
@@ -77,13 +85,14 @@ async function renderSettings(
           onCreateBudget={onCreateBudget}
           onCreateYear={onCreateYear}
           onDeleteBudget={onDeleteBudget}
+          onUserDeleted={onUserDeleted}
           onDeleteYear={onDeleteYear}
         />
       </I18nProvider>
     );
   });
 
-  return { container, onCreateBudget, onCreateYear, onDeleteBudget, onDeleteYear };
+  return { container, onUserDeleted, onCreateBudget, onCreateYear, onDeleteBudget, onDeleteYear };
 }
 
 function buttonByName(container: HTMLElement, name: string) {
@@ -132,6 +141,7 @@ function deferred<T>() {
 }
 
 beforeEach(() => {
+  auth.isAdmin = false;
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   localStorage.clear();
   localStorage.setItem('tallix_locale', 'en');
@@ -146,6 +156,116 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   document.body.innerHTML = '';
+});
+
+describe('admin user management', () => {
+  const owner = { id: 'owner-1', email: 'owner@example.com', name: 'Owner', isAdmin: true };
+  const member = { id: 'user-2', email: 'member@example.com', name: null, isAdmin: false };
+
+  function asAdmin(users = [owner, member]) {
+    auth.isAdmin = true;
+    localStorage.setItem('tallix_token', 'admin-token');
+    const request = vi.fn().mockResolvedValueOnce(Response.json({ users }));
+    vi.stubGlobal('fetch', request);
+    return request;
+  }
+
+  it('does not request or display users for a regular budget owner', async () => {
+    const request = vi.fn();
+    vi.stubGlobal('fetch', request);
+    const { container } = await renderSettings();
+    expect(container.textContent).not.toContain('Manage users');
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('adds a user without changing the administrator session', async () => {
+    const request = asAdmin([owner, { ...owner, id: 'other-admin', email: 'other@example.com' }]).mockResolvedValueOnce(
+      Response.json({ user: member })
+    );
+    const { container } = await renderSettings({ budgets: [] });
+    expect(request).toHaveBeenCalledWith(
+      '/api/admin/users',
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: 'Bearer admin-token' }),
+      })
+    );
+    expect(container.querySelector('.admin-users')?.textContent).not.toContain(owner.email);
+    expect(container.querySelector('.admin-users')?.textContent).not.toContain('other@example.com');
+    click(buttonByName(container, 'Add user'));
+    changeInput(container.querySelector<HTMLInputElement>('#admin-email')!, member.email);
+    changeInput(container.querySelector<HTMLInputElement>('#admin-password')!, 'password1');
+    changeInput(container.querySelector<HTMLInputElement>('#admin-confirm')!, 'password1');
+    submit(container.querySelector<HTMLFormElement>('.admin-users form')!);
+    await flush();
+    expect(request).toHaveBeenCalledWith(
+      '/api/admin/users',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ email: member.email, password: 'password1' }),
+      })
+    );
+    expect(container.querySelector('.admin-users li')?.textContent).toContain(member.email);
+    expect(localStorage.getItem('tallix_token')).toBe('admin-token');
+  });
+
+  it('lets the admin retry a failed list request and explains duplicate emails in French', async () => {
+    localStorage.setItem('tallix_locale', 'fr');
+    asAdmin()
+      .mockReset()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(Response.json({ users: [owner] }))
+      .mockResolvedValueOnce(Response.json({ code: 'AUTH_EMAIL_EXISTS' }, { status: 409 }));
+    const { container } = await renderSettings();
+    click(container.querySelector('.admin-users button')!);
+    await flush();
+    click(buttonByName(container, 'Ajouter un utilisateur'));
+    changeInput(container.querySelector<HTMLInputElement>('#admin-email')!, member.email);
+    changeInput(container.querySelector<HTMLInputElement>('#admin-password')!, 'password1');
+    changeInput(container.querySelector<HTMLInputElement>('#admin-confirm')!, 'password1');
+    submit(container.querySelector<HTMLFormElement>('.admin-users form')!);
+    await flush();
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('Un compte existe déjà');
+  });
+
+  it('requires matching passwords and resets only the selected user', async () => {
+    const request = asAdmin().mockResolvedValueOnce(Response.json({ success: true }));
+    const { container } = await renderSettings();
+    click(buttonByName(container, 'Reset password for member@example.com'));
+    const form = container.querySelector<HTMLFormElement>('.admin-users form')!;
+    changeInput(form.querySelector<HTMLInputElement>('#admin-password')!, 'password1');
+    changeInput(form.querySelector<HTMLInputElement>('#admin-confirm')!, 'password2');
+    submit(form);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('Passwords do not match');
+    changeInput(form.querySelector<HTMLInputElement>('#admin-confirm')!, 'password1');
+    submit(form);
+    await flush();
+    expect(request).toHaveBeenCalledWith(
+      '/api/admin/users/user-2/password',
+      expect.objectContaining({
+        method: 'PATCH',
+        body: JSON.stringify({ newPassword: 'password1' }),
+      })
+    );
+    expect(container.querySelector('.admin-users form')).toBeNull();
+  });
+
+  it('warns about permanent data loss and waits for confirmation before deleting a user', async () => {
+    const request = asAdmin().mockResolvedValueOnce(Response.json({ success: true }));
+    const { container, onUserDeleted } = await renderSettings();
+    click(buttonByName(container, 'Delete member@example.com'));
+    const dialog = container.querySelector<HTMLElement>('[role="alertdialog"]')!;
+    expect(dialog.textContent).toContain(member.email);
+    expect(dialog.textContent).toContain('budgets');
+    click(buttonByName(dialog, 'Cancel'));
+    expect(request).toHaveBeenCalledTimes(1);
+    click(buttonByName(container, 'Delete member@example.com'));
+    click(buttonByName(container, 'Delete user'));
+    await flush();
+    expect(request).toHaveBeenCalledWith('/api/admin/users/user-2', expect.objectContaining({ method: 'DELETE' }));
+    expect(onUserDeleted).toHaveBeenCalledWith(member.id);
+    expect(container.querySelector('.admin-users li')).toBeNull();
+  });
 });
 
 describe('budget deletion settings', () => {

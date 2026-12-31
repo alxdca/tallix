@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useI18n } from '../contexts/I18nContext';
 import { getErrorMessage } from '../utils/errorMessages';
 import { logger } from '../utils/logger';
+import AdminUsers from './AdminUsers';
 import ConfirmDialog from './ConfirmDialog';
 
 const COUNTRY_LIST = ['', 'CH', 'FR', 'DE', 'IT', 'AT', 'BE', 'NL', 'LU', 'ES', 'PT', 'GB', 'US', 'CA'];
@@ -23,6 +24,7 @@ interface UserSettingsProps {
   activeBudgetId: number | null;
   onCreateBudget: (year: number, description: string, parentBudgetId: number | null) => Promise<void>;
   onCreateYear: (year: number) => Promise<void>;
+  onUserDeleted: (userId: string) => void;
   onDeleteBudget: (budgetId: number) => Promise<void>;
   onDeleteYear: (year: number, budgetId: number) => Promise<void>;
 }
@@ -32,6 +34,7 @@ export default function UserSettings({
   activeBudgetId,
   onCreateBudget,
   onCreateYear,
+  onUserDeleted,
   onDeleteBudget,
   onDeleteYear,
 }: UserSettingsProps) {
@@ -372,6 +375,8 @@ export default function UserSettings({
             </button>
           </form>
         </div>
+
+        {user?.isAdmin && <AdminUsers currentUserId={user.id} onUserDeleted={onUserDeleted} />}
 
         <div className="user-settings-section">
           <h3 className="section-title">

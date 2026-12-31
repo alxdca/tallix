@@ -7,6 +7,7 @@
     "dev": "dotenv -e ../.env -e .env -- tsx watch src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
+    "admin:setup": "dotenv -e ../.env -e .env -- tsx src/setupAdmin.ts",
     "db:generate": "dotenv -e ../.env -e .env -- drizzle-kit generate",
     "db:migrate": "dotenv -e ../.env -e .env -- drizzle-kit migrate",
     "db:push": "dotenv -e ../.env -e .env -- drizzle-kit push",

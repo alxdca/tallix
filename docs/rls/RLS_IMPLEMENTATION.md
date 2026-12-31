@@ -47,7 +47,7 @@ export async function getTransactionsForYear(tx: DbClient, year: number, budgetI
 The auth service (`src/services/auth.ts`) uses a hybrid approach:
 
 **Pre-authentication operations** (no user context available):
-- Login, registration, setup status check → use `rawDb`
+- Login, session lookup, admin user listing and provisioning use `rawDb`. Password resets and deletions run in the target user context after admin authorization.
 - RLS policy allows **SELECT and INSERT only** when `app.user_id` is not set (migration 0015)
 
 **Post-authentication operations** (user context available):
@@ -111,7 +111,7 @@ The application implements fail-closed behavior at two layers:
 ### Database Layer (RLS Policies)
 When no context variables are set (only possible via `rawDb`):
 - Queries return empty results (not errors) for most tables
-- The `users` table allows **SELECT and INSERT only** without context (auth exception for login/register)
+- The `users` table allows **SELECT and INSERT only** without context (auth exception for login and user provisioning)
 - UPDATE and DELETE operations on `users` require context (migration 0015)
 - This is verified by the RLS enforcement tests (`tests/rls-enforcement.test.ts`)
 
