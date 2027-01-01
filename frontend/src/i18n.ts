@@ -359,7 +359,7 @@ const translations: Record<Locale, Record<string, any>> = {
       noDebt: 'No debt entries yet',
       netWorth: 'Net worth',
       totalDebt: 'Total debt',
-      currentYearNote: 'Balances for the current year are computed from your current account balances.',
+      accountBalancesNote: 'Year-end balances come from Accounts. Record interest and fees in Transactions.',
       table: 'Table',
       chart: 'Chart',
     },
@@ -1041,7 +1041,8 @@ const translations: Record<Locale, Record<string, any>> = {
       noDebt: 'Aucune dette pour le moment',
       netWorth: 'Patrimoine net',
       totalDebt: 'Total des dettes',
-      currentYearNote: "Les soldes de l'année en cours sont calculés à partir des soldes actuels de vos comptes.",
+      accountBalancesNote:
+        'Les soldes de fin d’année proviennent des comptes. Saisissez les intérêts et les frais dans Transactions.',
       table: 'Tableau',
       chart: 'Graphique',
     },

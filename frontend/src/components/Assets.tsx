@@ -22,7 +22,6 @@ import {
   renameAsset,
   reorderAssets,
   reorderPaymentMethods,
-  setAccountBalance,
   updateAssetValue,
 } from '../api';
 import { useI18n } from '../contexts/I18nContext';
@@ -39,7 +38,6 @@ interface AssetsProps {
 
 type AssetRow = Asset & {
   accountId?: number;
-  accountInitialBalances?: Record<number, number>;
   institution?: string | null;
   isAccountAsset?: boolean;
 };
@@ -66,7 +64,6 @@ export default function Assets({ onDataChanged }: AssetsProps) {
   const [editingNameId, setEditingNameId] = useState<number | null>(null);
   const [editNameValue, setEditNameValue] = useState('');
   const [activeTab, setActiveTab] = useState<AssetsTab>('table');
-  const currentYear = new Date().getFullYear();
 
   const buildAccountAssets = useCallback(
     (
@@ -113,7 +110,6 @@ export default function Assets({ onDataChanged }: AssetsProps) {
               savingsType: null,
               yearlyValues: { [year]: yearEndValue },
               accountId: account.id,
-              accountInitialBalances: { [year]: account.initialBalance },
               institution: account.institution,
               isAccountAsset: true,
             });
@@ -122,11 +118,6 @@ export default function Assets({ onDataChanged }: AssetsProps) {
             existing.parentAssetId = parentAssetId;
             existing.yearlyValues[year] = yearEndValue;
             existing.institution = account.institution;
-            existing.accountId = account.id;
-            if (!existing.accountInitialBalances) {
-              existing.accountInitialBalances = {};
-            }
-            existing.accountInitialBalances[year] = account.initialBalance;
           }
         }
       }
@@ -196,36 +187,10 @@ export default function Assets({ onDataChanged }: AssetsProps) {
     setIsSubmitting(true);
     setError(null);
     try {
-      if (asset.isAccountAsset) {
-        const accountId = asset.accountId;
-        const initialBalances = asset.accountInitialBalances;
-        const currentInitialBalance = initialBalances?.[year];
-        const currentYearEnd = asset.yearlyValues[year] ?? 0;
-
-        if (!accountId || currentInitialBalance === undefined) {
-          throw new Error('Missing account balance data');
-        }
-
-        const delta = newValue - currentYearEnd;
-        const newInitialBalance = currentInitialBalance + delta;
-        await setAccountBalance(year, accountId, newInitialBalance);
-        setAccountAssets((prev) =>
-          prev.map((a) =>
-            a.id === asset.id
-              ? {
-                  ...a,
-                  yearlyValues: { ...a.yearlyValues, [year]: newValue },
-                  accountInitialBalances: { ...a.accountInitialBalances, [year]: newInitialBalance },
-                }
-              : a
-          )
-        );
-      } else {
-        await updateAssetValue(asset.id, year, newValue);
-        setAssets((prev) =>
-          prev.map((a) => (a.id === asset.id ? { ...a, yearlyValues: { ...a.yearlyValues, [year]: newValue } } : a))
-        );
-      }
+      await updateAssetValue(asset.id, year, newValue);
+      setAssets((prev) =>
+        prev.map((a) => (a.id === asset.id ? { ...a, yearlyValues: { ...a.yearlyValues, [year]: newValue } } : a))
+      );
       onDataChanged();
       cancelEdit();
     } catch (error) {
@@ -908,7 +873,7 @@ export default function Assets({ onDataChanged }: AssetsProps) {
             const hasChildren = parentSums.has(asset.id);
             const value = hasChildren ? parentSums.get(asset.id)?.[year] || 0 : asset.yearlyValues[year] || 0;
             const isEditing = editingCell?.assetId === asset.id && editingCell?.year === year;
-            const isEditable = isAccountAsset ? year !== currentYear : !hasChildren && !asset.isSystem;
+            const isEditable = !asset.isSystem && !hasChildren;
 
             // Year-over-year variation
             const prevYear = years[yearIndex - 1];
@@ -929,11 +894,7 @@ export default function Assets({ onDataChanged }: AssetsProps) {
                   <>
                     <span
                       className={`balance-value ${isEditable ? 'editable' : ''}`}
-                      onClick={() => {
-                        if (isEditable) {
-                          startEditCell(asset.id, year, value);
-                        }
-                      }}
+                      onClick={isEditable ? () => startEditCell(asset.id, year, value) : undefined}
                       title={isEditable ? t('assets.clickToEdit') : t('assets.autoCalculated')}
                       style={{ cursor: isEditable ? 'pointer' : 'default' }}
                     >
@@ -1408,7 +1369,9 @@ export default function Assets({ onDataChanged }: AssetsProps) {
                     </tfoot>
                   </table>
                 </div>
-                <p style={{ marginTop: '1rem', fontSize: '0.875rem', opacity: 0.7 }}>{t('assets.currentYearNote')}</p>
+                <p style={{ marginTop: '1rem', fontSize: '0.875rem', opacity: 0.7 }}>
+                  {t('assets.accountBalancesNote')}
+                </p>
               </div>
             </>
           )}

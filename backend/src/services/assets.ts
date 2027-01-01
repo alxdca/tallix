@@ -2,6 +2,7 @@ import Decimal from 'decimal.js';
 import { and, asc, eq, inArray, max } from 'drizzle-orm';
 import type { DbClient } from '../db/index.js';
 import { assets, assetValues, budgetYears, paymentMethods } from '../db/schema.js';
+import { AppError } from '../middleware/errorHandler.js';
 import * as accountsSvc from './accounts.js';
 
 // Configure Decimal.js for financial calculations
@@ -292,7 +293,13 @@ async function ensureSystemAssets(tx: DbClient, budgetId: number): Promise<void>
 }
 
 // Create a new custom asset
-export async function createAsset(tx: DbClient, budgetId: number, name: string, isDebt = false, parentAssetId: number | null = null): Promise<Asset> {
+export async function createAsset(
+  tx: DbClient,
+  budgetId: number,
+  name: string,
+  isDebt = false,
+  parentAssetId: number | null = null
+): Promise<Asset> {
   // Check if asset with this name already exists (scoped by isDebt)
   const existing = await tx.query.assets.findFirst({
     where: and(eq(assets.budgetId, budgetId), eq(assets.name, name), eq(assets.isDebt, isDebt)),
@@ -303,10 +310,14 @@ export async function createAsset(tx: DbClient, budgetId: number, name: string, 
   }
 
   // Get max sort order among siblings (same parentAssetId)
-  const siblingCondition = parentAssetId !== null
-    ? and(eq(assets.budgetId, budgetId), eq(assets.parentAssetId, parentAssetId))
-    : and(eq(assets.budgetId, budgetId));
-  const [maxResult] = await tx.select({ max: max(assets.sortOrder) }).from(assets).where(siblingCondition);
+  const siblingCondition =
+    parentAssetId !== null
+      ? and(eq(assets.budgetId, budgetId), eq(assets.parentAssetId, parentAssetId))
+      : and(eq(assets.budgetId, budgetId));
+  const [maxResult] = await tx
+    .select({ max: max(assets.sortOrder) })
+    .from(assets)
+    .where(siblingCondition);
 
   const sortOrder = (maxResult?.max ?? -1) + 1;
 
@@ -352,12 +363,8 @@ export async function updateAssetValue(
     throw new Error('Asset not found or does not belong to this budget');
   }
 
-  // System assets can only be updated for past years, not the current year
   if (asset.isSystem) {
-    const currentYear = new Date().getFullYear();
-    if (year === currentYear) {
-      throw new Error('Cannot update value for system assets in the current year - they are calculated automatically');
-    }
+    throw new AppError(400, 'System asset values are read-only');
   }
 
   // Get year ID
@@ -408,10 +415,7 @@ export async function renameAsset(tx: DbClient, assetId: number, budgetId: numbe
     throw new Error('An asset with this name already exists');
   }
 
-  await tx
-    .update(assets)
-    .set({ name, updatedAt: new Date() })
-    .where(eq(assets.id, assetId));
+  await tx.update(assets).set({ name, updatedAt: new Date() }).where(eq(assets.id, assetId));
 }
 
 // Delete a custom asset
@@ -435,7 +439,11 @@ export async function deleteAsset(tx: DbClient, assetId: number, budgetId: numbe
 }
 
 // Reorder assets
-export async function reorderAssets(tx: DbClient, budgetId: number, assetOrders: { id: number; sortOrder: number }[]): Promise<void> {
+export async function reorderAssets(
+  tx: DbClient,
+  budgetId: number,
+  assetOrders: { id: number; sortOrder: number }[]
+): Promise<void> {
   // Verify all assets belong to this budget
   const budgetAssets = await tx.select().from(assets).where(eq(assets.budgetId, budgetId));
 
