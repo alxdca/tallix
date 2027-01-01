@@ -905,7 +905,7 @@ const translations: Record<Locale, Record<string, any>> = {
     },
     budget: {
       income: 'Revenus',
-      interestIncome: 'Revenus d’intérêts',
+      interestIncome: 'Revenus et frais de placement',
       expenses: 'Dépenses',
       savings: 'Épargne',
       unclassified: 'Non catégorisé',

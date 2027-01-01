@@ -300,7 +300,7 @@ describe('interest income', () => {
   });
 
   it.each([
-    ['fr', 'Revenus d’intérêts'],
+    ['fr', 'Revenus et frais de placement'],
     ['en', 'Interest income'],
   ])('uses the %s label in the picker, ledger and filter', async (locale, label) => {
     localStorage.setItem('tallix_locale', locale);

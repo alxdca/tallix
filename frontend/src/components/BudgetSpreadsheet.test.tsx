@@ -72,7 +72,7 @@ afterEach(() => {
 
 describe('French budget labels', () => {
   it.each([
-    ['system-interest-income', 'Interest income', 'Revenus d’intérêts'],
+    ['system-interest-income', 'Interest income', 'Revenus et frais de placement'],
     ['system-interest-income', 'Intérêts du livret', 'Intérêts du livret'],
     ['personal-interest', 'Interest income', 'Interest income'],
   ])('displays %s with stored name %s without changing the budget', (slug, name, expected) => {

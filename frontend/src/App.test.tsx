@@ -329,6 +329,9 @@ function deferred<T>() {
 }
 
 beforeEach(() => {
+  // The budget fixtures treat 2026 as the current year.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 5, 15));
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   localStorage.clear();
   localStorage.setItem('tallix_locale', 'en');
@@ -343,6 +346,7 @@ afterEach(() => {
       root.unmount();
     });
   }
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   document.body.innerHTML = '';
