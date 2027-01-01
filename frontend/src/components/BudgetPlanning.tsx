@@ -3,9 +3,13 @@ import { updateItem, updateMonthlyValue } from '../api';
 import { useI18n } from '../contexts/I18nContext';
 import { useFormatCurrency } from '../hooks/useFormatCurrency';
 import type { BudgetGroup, GroupType } from '../types';
+import { getVariableBudget } from '../utils';
 import { budgetGroupName, budgetItemName } from '../utils/budgetLabels';
 
+import BudgetReleaseDialog from './BudgetReleaseDialog';
+
 interface BudgetPlanningProps {
+  remainingBalance?: number;
   year: number;
   groups: BudgetGroup[];
   months: string[];
@@ -39,12 +43,13 @@ function organizeSections(
   return sections.filter((s) => s.groups.length > 0);
 }
 
-export default function BudgetPlanning({ year, groups, months, onDataChanged }: BudgetPlanningProps) {
+export default function BudgetPlanning({ year, groups, months, remainingBalance, onDataChanged }: BudgetPlanningProps) {
   const { t } = useI18n();
   const formatCurrency = useFormatCurrency();
   const [editingCell, setEditingCell] = useState<{ itemId: number; month: number } | null>(null);
   const [editingYearlyBudget, setEditingYearlyBudget] = useState<number | null>(null);
   const [editValue, setEditValue] = useState('');
+  const [releaseAction, setReleaseAction] = useState<'release' | 'restore' | null>(null);
   const [saving, setSaving] = useState(false);
   const [expandedSections, setExpandedSections] = useState<Set<GroupType>>(new Set(['income', 'expense', 'savings']));
   const [expandedGroups, setExpandedGroups] = useState<Set<number>>(() => new Set(groups.map((g) => g.id)));
@@ -213,45 +218,24 @@ export default function BudgetPlanning({ year, groups, months, onDataChanged }: 
     }
   };
 
-  // Calculate totals for a section (monthly + yearly budgets)
-  const calculateSectionTotal = (section: Section): { monthly: number; yearly: number } => {
-    let monthly = 0;
+  const expenseItems = groups.filter((group) => group.type === 'expense').flatMap((group) => group.items);
+  const hasReleases = expenseItems.some((item) => (item.releasedAmount ?? 0) > 0);
+  const canReview = expenseItems.some((item) => item.yearlyBudget > 0 && getVariableBudget(item).remaining !== 0);
+
+  function variableTotals(groups: BudgetGroup[]) {
     let yearly = 0;
-    section.groups.forEach((group) => {
-      group.items.forEach((item) => {
-        yearly += item.yearlyBudget || 0;
-        monthly += item.months.reduce((sum, m) => sum + m.budget, 0);
-      });
-    });
-    return { monthly, yearly };
-  };
-
-  // Calculate yearly budget total for a section
-  const calculateSectionYearlyBudget = (section: Section): number => {
-    return section.groups.reduce((total, group) => {
-      return (
-        total +
-        group.items.reduce((itemTotal, item) => {
-          return itemTotal + (item.yearlyBudget || 0);
-        }, 0)
-      );
-    }, 0);
-  };
-
-  // Calculate remaining yearly budget for a section (yearly budget - actual spent)
-  const calculateSectionRemainingBudget = (section: Section): number => {
-    return section.groups.reduce((total, group) => {
-      return (
-        total +
-        group.items.reduce((itemTotal, item) => {
-          const yearlyBudget = item.yearlyBudget || 0;
-          if (yearlyBudget === 0) return itemTotal;
-          const actualSpent = item.months.reduce((sum, m) => sum + m.actual, 0);
-          return itemTotal + (yearlyBudget - actualSpent);
-        }, 0)
-      );
-    }, 0);
-  };
+    let remaining = 0;
+    let released = 0;
+    for (const group of groups) {
+      for (const item of group.items) {
+        const variable = getVariableBudget(item);
+        yearly += item.yearlyBudget;
+        remaining += variable.remaining;
+        released += variable.released;
+      }
+    }
+    return { yearly, remaining, released };
+  }
 
   // Calculate monthly totals for a section
   const calculateSectionMonthlyTotals = (section: Section): number[] => {
@@ -271,10 +255,32 @@ export default function BudgetPlanning({ year, groups, months, onDataChanged }: 
 
   return (
     <div className="budget-planning-container budget-planning-compact">
-      <div className="budget-planning-header">
-        <h2>{t('planning.title', { year })}</h2>
-        <p className="budget-planning-subtitle">{t('planning.subtitle')}</p>
+      <div className="budget-planning-header release-toolbar">
+        <div>
+          <h2>{t('planning.title', { year })}</h2>
+          <p className="budget-planning-subtitle">{t('planning.subtitle')}</p>
+        </div>
+        <div className="release-actions">
+          {hasReleases && (
+            <button className="btn-restore" disabled={saving} onClick={() => setReleaseAction('restore')}>
+              {t('planning.restore')}
+            </button>
+          )}
+          <button className="btn-primary" disabled={saving || !canReview} onClick={() => setReleaseAction('release')}>
+            {t('planning.release')}
+          </button>
+        </div>
       </div>
+      {releaseAction && (
+        <BudgetReleaseDialog
+          year={year}
+          groups={groups}
+          action={releaseAction}
+          remainingBalance={remainingBalance}
+          onDataChanged={onDataChanged}
+          onClose={() => setReleaseAction(null)}
+        />
+      )}
 
       <div className="budget-planning-content">
         <div className="budget-planning-table-container">
@@ -287,6 +293,7 @@ export default function BudgetPlanning({ year, groups, months, onDataChanged }: 
                 </th>
                 <th className="col-annual">{t('planning.annualTotal')}</th>
                 <th className="col-yearly">{t('planning.variable')}</th>
+                <th className="col-yearly">{t('planning.released')}</th>
                 <th className="col-remaining">{t('planning.remaining')}</th>
                 {months.map((month, i) => (
                   <th key={i} className="col-month">
@@ -298,12 +305,13 @@ export default function BudgetPlanning({ year, groups, months, onDataChanged }: 
             <tbody>
               {sections.map((section) => {
                 const isExpanded = expandedSections.has(section.type);
-                const sectionTotals = calculateSectionTotal(section);
-                const sectionYearlyBudget = calculateSectionYearlyBudget(section);
-                const sectionRemainingBudget = calculateSectionRemainingBudget(section);
+                const sectionTotals = variableTotals(section.groups);
                 const sectionMonthlyTotals = calculateSectionMonthlyTotals(section);
                 const sectionColor = getSectionColor(section.type);
-                const sectionGrandTotal = sectionTotals.monthly + sectionTotals.yearly;
+                const sectionGrandTotal = sectionMonthlyTotals.reduce(
+                  (sum, amount) => sum + amount,
+                  sectionTotals.yearly
+                );
 
                 return (
                   <React.Fragment key={section.type}>
@@ -318,8 +326,9 @@ export default function BudgetPlanning({ year, groups, months, onDataChanged }: 
                       </td>
                       <td className="actions-cell"></td>
                       <td className="annual-total">{formatCurrency(sectionGrandTotal, true)}</td>
-                      <td className="yearly-budget-total">{formatCurrency(sectionYearlyBudget)}</td>
-                      <td className="remaining-budget-total">{formatCurrency(sectionRemainingBudget)}</td>
+                      <td className="yearly-budget-total">{formatCurrency(sectionTotals.yearly)}</td>
+                      <td className="yearly-budget-total">{formatCurrency(sectionTotals.released)}</td>
+                      <td className="remaining-budget-total">{formatCurrency(sectionTotals.remaining)}</td>
                       {sectionMonthlyTotals.map((total, i) => (
                         <td key={i} className="month-total">
                           {formatCurrency(total)}
@@ -335,17 +344,8 @@ export default function BudgetPlanning({ year, groups, months, onDataChanged }: 
                           (total, item) => total + item.months.reduce((m, v) => m + v.budget, 0),
                           0
                         );
-                        const groupYearlyBudget = group.items.reduce(
-                          (total, item) => total + (item.yearlyBudget || 0),
-                          0
-                        );
-                        const groupRemainingBudget = group.items.reduce((total, item) => {
-                          const yearlyBudget = item.yearlyBudget || 0;
-                          if (yearlyBudget === 0) return total;
-                          const actualSpent = item.months.reduce((sum, m) => sum + m.actual, 0);
-                          return total + (yearlyBudget - actualSpent);
-                        }, 0);
-                        const groupGrandTotal = groupMonthlyTotal + groupYearlyBudget;
+                        const groupTotals = variableTotals([group]);
+                        const groupGrandTotal = groupMonthlyTotal + groupTotals.yearly;
                         const groupMonthlyTotals = Array(12)
                           .fill(0)
                           .map((_, i) => group.items.reduce((total, item) => total + (item.months[i]?.budget || 0), 0));
@@ -360,9 +360,12 @@ export default function BudgetPlanning({ year, groups, months, onDataChanged }: 
                               </td>
                               <td className="actions-cell"></td>
                               <td className="annual-total group-total">{formatCurrency(groupGrandTotal, true)}</td>
-                              <td className="yearly-budget-total group-total">{formatCurrency(groupYearlyBudget)}</td>
+                              <td className="yearly-budget-total group-total">{formatCurrency(groupTotals.yearly)}</td>
+                              <td className="yearly-budget-total group-total">
+                                {formatCurrency(groupTotals.released)}
+                              </td>
                               <td className="remaining-budget-total group-total">
-                                {formatCurrency(groupRemainingBudget)}
+                                {formatCurrency(groupTotals.remaining)}
                               </td>
                               {groupMonthlyTotals.map((total, i) => (
                                 <td key={i} className="month-total group-total">
@@ -376,10 +379,8 @@ export default function BudgetPlanning({ year, groups, months, onDataChanged }: 
                               group.items.map((item) => {
                                 const itemMonthlyTotal = item.months.reduce((m, v) => m + v.budget, 0);
                                 const itemGrandTotal = itemMonthlyTotal + (item.yearlyBudget || 0);
-                                const itemActualSpent = item.months.reduce((sum, m) => sum + m.actual, 0);
                                 const itemYearlyBudget = item.yearlyBudget || 0;
-                                const itemRemainingBudget =
-                                  itemYearlyBudget > 0 ? itemYearlyBudget - itemActualSpent : 0;
+                                const { remaining: itemRemainingBudget, released } = getVariableBudget(item);
                                 const itemRemainingPercent =
                                   itemYearlyBudget > 0 ? Math.round((itemRemainingBudget / itemYearlyBudget) * 100) : 0;
                                 const isQuickFilling = quickFillItemId === item.id;
@@ -458,12 +459,13 @@ export default function BudgetPlanning({ year, groups, months, onDataChanged }: 
                                         </span>
                                       )}
                                     </td>
+                                    <td className="yearly-budget-cell released-amount">{formatCurrency(released)}</td>
                                     <td className={`remaining-budget-cell ${remainingColorClass}`}>
                                       {itemYearlyBudget > 0 ? (
                                         <div className="remaining-content">
                                           <span className="remaining-percent-badge">{itemRemainingPercent}%</span>
                                           <span className="remaining-amount">
-                                            {formatCurrency(itemRemainingBudget)}
+                                            {formatCurrency(itemRemainingBudget, true)}
                                           </span>
                                         </div>
                                       ) : (

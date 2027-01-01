@@ -43,6 +43,10 @@ owned budget is deleted, a new empty default budget is created in the same trans
 
 - `GET /api/budget` (current year)
 - `GET /api/budget/year/:year`
+- `POST /api/budget/:year/releases` accepts `{"action":"release","items":[{"id":7,"amount":125.50}]}`.
+  Send the full unused, unreleased amount per selected variable expense. For `"restore"`, send
+  each item's stored `releasedAmount`. The batch fails with HTTP 409 for stale amounts or if
+  any variable expense is overspent during release. Restores remain available.
 - `GET /api/budget/summary`
 - `GET /api/budget/years`
 - `POST /api/budget/years`

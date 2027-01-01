@@ -60,6 +60,20 @@ router.get(
   })
 );
 
+// POST /api/budget/:year/releases - Release or restore selected variable expense budgets
+router.post(
+  '/:year/releases',
+  asyncHandler(async (req, res) => {
+    const year = parseYear(Number(req.params.year));
+    const budgetId = req.budget!.id;
+    const { action, items } = req.body ?? {};
+    await withTenantContext(req.user!.id, budgetId, (tx) =>
+      budget.updateBudgetReleases(tx, year, budgetId, action, items)
+    );
+    res.json({ success: true });
+  })
+);
+
 // GET /api/budget/months - Get month names
 router.get('/months', (_req, res) => {
   res.json(budget.MONTHS);

@@ -125,7 +125,15 @@ async function setup() {
     .returning();
   const [iRent] = await superuserDb
     .insert(budgetItems)
-    .values({ yearId: y2024.id, groupId: gExpense.id, name: 'Rent', slug: 'rent', sortOrder: 0 })
+    .values({
+      yearId: y2024.id,
+      groupId: gExpense.id,
+      name: 'Rent',
+      slug: 'rent',
+      sortOrder: 0,
+      yearlyBudget: '1600.00',
+      releasedAmount: '100.00',
+    })
     .returning();
   // Budget items (year 2025)
   await superuserDb
@@ -284,6 +292,7 @@ test('Backup export and import', async () => {
       (i) => i.name === 'Monthly Salary' && i.yearId === exported.budgetYears[0].id
     );
     expect(salaryItem?.yearlyBudget).toBe('500.00');
+    expect(exported.budgetItems.find((item) => item.slug === 'rent')?.releasedAmount).toBe('100.00');
 
     // Verify multi-year data
     const yearNumbers = exported.budgetYears.map((y) => y.year).sort();
@@ -337,6 +346,7 @@ test('Backup export and import', async () => {
     // Older backups lack the built-in interest category.
     const interestItems = bItems.filter((item) => item.slug === 'system-interest-income');
     expect(bItems).toHaveLength(exported.budgetItems.length + bYears.length);
+    expect(bItems.find((item) => item.slug === 'rent')?.releasedAmount).toBe('100.00');
     expect(interestItems.map((item) => item.yearId).sort()).toEqual(bYears.map((year) => year.id).sort());
     const importedYearByNumber = new Map(bYears.map((year) => [year.year, year.id]));
     expect(

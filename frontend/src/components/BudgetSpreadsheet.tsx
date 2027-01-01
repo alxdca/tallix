@@ -3,7 +3,7 @@ import { useI18n } from '../contexts/I18nContext';
 import { useSettings } from '../contexts/SettingsContext';
 import { useFormatCurrency } from '../hooks/useFormatCurrency';
 import type { BudgetSection, MonthlyValue } from '../types';
-import { calculateAnnualTotals, calculateGroupTotals, calculateSectionTotals } from '../utils';
+import { calculateAnnualTotals, calculateGroupTotals, calculateSectionTotals, getVariableBudget } from '../utils';
 import { budgetGroupName, budgetItemName } from '../utils/budgetLabels';
 
 interface BudgetSpreadsheetProps {
@@ -150,22 +150,13 @@ export default function BudgetSpreadsheet({
     const expenseTotals = expenseSection ? calculateSectionTotals(expenseSection.groups) : null;
     const savingsTotals = savingsSection ? calculateSectionTotals(savingsSection.groups) : null;
 
-    // Calculate remaining yearly budgets (variable spending) for each section
-    // This is: yearlyBudget - actual spent so far (but not less than 0)
+    // Only unreleased positive reserves affect the December forecast.
     const calculateRemainingYearlyBudget = (section: typeof incomeSection) => {
       if (!section) return 0;
       return section.groups.reduce(
         (total, group) =>
           total +
-          group.items.reduce((itemTotal, item) => {
-            const yearlyBudget = item.yearlyBudget || 0;
-            if (yearlyBudget === 0) return itemTotal;
-            // Sum up actual spending for this item across all months
-            const actualSpent = item.months.reduce((sum, m) => sum + m.actual, 0);
-            // Remaining budget = yearly budget - actual spent (clamped to 0 when overspent)
-            const remaining = Math.max(0, yearlyBudget - actualSpent);
-            return itemTotal + remaining;
-          }, 0),
+          group.items.reduce((itemTotal, item) => itemTotal + Math.max(0, getVariableBudget(item).remaining), 0),
         0
       );
     };

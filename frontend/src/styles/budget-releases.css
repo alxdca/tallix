@@ -1,0 +1,138 @@
+.release-toolbar,
+.release-actions,
+.release-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.release-actions .btn-restore {
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--accent-budget-light);
+  background: transparent;
+  border: none;
+  padding: 10px 4px;
+  cursor: pointer;
+}
+
+.release-actions .btn-restore:hover {
+  text-decoration: underline;
+}
+
+.budget-planning-table .released-amount {
+  color: var(--text-secondary);
+}
+
+dialog.release-dialog {
+  margin: auto;
+  padding: 0;
+  max-width: min(650px, 95vw);
+  max-height: 90vh;
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.release-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(4px);
+}
+
+.release-dialog p {
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.release-dialog [role="alert"],
+.release-dialog .over-budget {
+  color: var(--accent-negative);
+  font-weight: 600;
+}
+
+.release-table-scroll {
+  max-height: 42vh;
+  overflow: auto;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+}
+
+.release-dialog table {
+  border-spacing: 0;
+  width: 100%;
+  text-align: right;
+}
+
+.release-dialog th,
+.release-dialog td {
+  padding: 10px 12px;
+}
+
+.release-dialog th {
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  position: sticky;
+  top: 0;
+}
+
+.release-dialog td {
+  border-top: 1px solid var(--border-subtle);
+  white-space: nowrap;
+}
+
+.release-dialog tr:hover td {
+  background: var(--bg-tertiary);
+}
+
+.release-dialog th:first-child,
+.release-dialog td:first-child {
+  text-align: left;
+  white-space: normal;
+  min-width: 160px;
+  overflow-wrap: anywhere;
+}
+
+.release-dialog label {
+  display: flex;
+  align-items: center;
+}
+
+.release-dialog small {
+  display: block;
+  color: var(--text-secondary);
+}
+
+.release-dialog input {
+  vertical-align: middle;
+  accent-color: var(--accent-budget);
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin-right: 10px;
+  cursor: pointer;
+}
+
+.release-dialog td:last-child,
+.release-preview strong {
+  font-weight: 700;
+}
+
+.release-preview span:last-child {
+  white-space: nowrap;
+}
+
+@media (max-width: 580px) {
+  .release-dialog .quick-fill-body,
+  .release-dialog .quick-fill-header,
+  .release-dialog .quick-fill-footer {
+    padding: 14px;
+  }
+
+  .release-dialog .quick-fill-footer {
+    flex-wrap: wrap;
+  }
+}

@@ -52,6 +52,7 @@ export interface BackupBudgetItem {
   slug: string;
   sortOrder: number;
   yearlyBudget: string;
+  releasedAmount?: string;
   savingsAccountId: number | null;
 }
 
@@ -244,6 +245,7 @@ export async function exportBackup(tx: DbClient, userId: string, budgetId: numbe
       slug: i.slug,
       sortOrder: i.sortOrder,
       yearlyBudget: i.yearlyBudget,
+      releasedAmount: i.releasedAmount,
       savingsAccountId: i.savingsAccountId,
     })),
     monthlyValues: mvs.map((mv) => ({
@@ -695,6 +697,7 @@ export async function importBackup(
         slug: item.slug,
         sortOrder: item.sortOrder,
         yearlyBudget: item.yearlyBudget,
+        releasedAmount: item.releasedAmount ?? '0',
         savingsAccountId: item.savingsAccountId !== null ? pmIdMap.get(item.savingsAccountId)! : null,
       })
       .returning();

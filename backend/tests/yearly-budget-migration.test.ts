@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { eq, sql } from 'drizzle-orm';
+import { integer, numeric, pgTable, serial, varchar } from 'drizzle-orm/pg-core';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import { expect, test } from 'vitest';
@@ -21,7 +22,6 @@ const {
   budgetShares,
   budgetYears,
   budgetGroups,
-  budgetItems,
   monthlyValues,
   transactions,
   paymentMethods,
@@ -31,6 +31,17 @@ const {
   assets,
   assetValues,
 } = schema;
+
+// This fixture runs against 0031 and 0032, before budget_items had released_amount.
+const budgetItems = pgTable('budget_items', {
+  id: serial('id').primaryKey(),
+  yearId: integer('year_id').notNull(),
+  groupId: integer('group_id'),
+  name: varchar('name').notNull(),
+  slug: varchar('slug').notNull(),
+  yearlyBudget: numeric('yearly_budget').notNull(),
+  savingsAccountId: integer('savings_account_id'),
+});
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = resolve(here, '../drizzle');

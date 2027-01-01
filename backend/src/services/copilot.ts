@@ -59,6 +59,7 @@ export interface BudgetPlanData {
   planned: number;
   actual: number;
   yearlyBudget: number;
+  releasedAmount: number;
 }
 
 export interface DataPlan {
@@ -469,6 +470,7 @@ async function fetchBudgetData(
         planned: parseFloat(mv.budget),
         actual: parseFloat(mv.actual),
         yearlyBudget: parseFloat(item.yearlyBudget),
+        releasedAmount: groupType === 'expense' ? Number(item.releasedAmount) : 0,
       });
     }
   }
@@ -503,6 +505,7 @@ function compactBudgetDataForPrompt(budgetData: BudgetPlanData[], transactions: 
     g: string;
     t: string;
     yb: number;
+    released: number;
     planned: Map<number, number>;
   }>();
 
@@ -513,6 +516,7 @@ function compactBudgetDataForPrompt(budgetData: BudgetPlanData[], transactions: 
         g: b.groupName,
         t: b.groupType[0],
         yb: b.yearlyBudget,
+        released: b.releasedAmount,
         planned: new Map(),
       };
       categoryMap.set(b.categoryName, entry);
@@ -529,6 +533,7 @@ function compactBudgetDataForPrompt(budgetData: BudgetPlanData[], transactions: 
       t: data.t,
       tp: Math.round(totalPlanned * 100) / 100,
       yb: data.yb,
+      ...(data.released > 0 && { releaseLimit: data.released }),
       p: months.map(m => Math.round((data.planned.get(m) || 0) * 100) / 100),
       a: months.map(m => Math.round((txActualMap.get(`${name}-${m}`) || 0) * 100) / 100),
     };
@@ -537,6 +542,7 @@ function compactBudgetDataForPrompt(budgetData: BudgetPlanData[], transactions: 
   return `
 Budget plan data by category (c=category, g=group, t=type i/e/s, tp=TOTAL yearly planned budget for this category, yb=additional yearly variable envelope, p=monthly planned amounts for months [${months.join(',')}], a=actual amounts for months [${months.join(',')}]).
 IMPORTANT: tp is the TOTAL planned budget for the category for the year. tp = sum(p) + yb. Always use tp for category totals, NOT just sum(p).
+For expenses, releaseLimit frees up to that amount of unused yb. The remaining variable reserve is max(0, yb - actual spending - releaseLimit). A release leaves the original plan, income and actual account balances unchanged.
 ${JSON.stringify(compactEntries)}
 `;
 }
@@ -756,25 +762,17 @@ function buildAnswererMessages(
     // Compute planned totals per category.
     // Total = sum of monthly budgets + yearlyBudget (variable envelope on top of monthly).
     const categoryMonthlySum = new Map<string, number>();
-    const categoryMeta = new Map<string, { yearlyBudget: number; groupType: string }>();
+    const categoryMeta = new Map<string, BudgetPlanData>();
     for (const b of budgetData) {
       categoryMonthlySum.set(b.categoryName, (categoryMonthlySum.get(b.categoryName) || 0) + b.planned);
       if (!categoryMeta.has(b.categoryName)) {
-        categoryMeta.set(b.categoryName, { yearlyBudget: b.yearlyBudget, groupType: b.groupType });
+        categoryMeta.set(b.categoryName, b);
       }
     }
 
     let totalPlannedIncome = 0;
     let totalPlannedExpense = 0;
     let totalPlannedSavings = 0;
-    const categoryYearlyPlanned = new Map<string, { planned: number; groupType: string }>();
-    for (const [catName, meta] of categoryMeta) {
-      const planned = (categoryMonthlySum.get(catName) || 0) + meta.yearlyBudget;
-      categoryYearlyPlanned.set(catName, { planned, groupType: meta.groupType });
-      if (meta.groupType === 'income') totalPlannedIncome += planned;
-      else if (meta.groupType === 'expense') totalPlannedExpense += planned;
-      else if (meta.groupType === 'savings') totalPlannedSavings += planned;
-    }
 
     // Compute blended projection: actual so far + remaining planned per category
     // We use real transaction data (not monthly_values.actual which may not be synced)
@@ -793,9 +791,15 @@ function buildAnswererMessages(
     let blendedIncome = 0;
     let blendedExpense = 0;
     let blendedSavings = 0;
-    for (const [catName, { planned, groupType }] of categoryYearlyPlanned) {
+    for (const [catName, { yearlyBudget, releasedAmount, groupType }] of categoryMeta) {
+      const planned = (categoryMonthlySum.get(catName) || 0) + yearlyBudget;
+      if (groupType === 'income') totalPlannedIncome += planned;
+      else if (groupType === 'expense') totalPlannedExpense += planned;
+      else if (groupType === 'savings') totalPlannedSavings += planned;
+
       const actual = actualByCategory.get(catName) || 0;
-      const remaining = Math.max(0, planned - actual);
+      const released = yearlyBudget > 0 ? Math.min(releasedAmount, Math.max(0, yearlyBudget - actual)) : 0;
+      const remaining = Math.max(0, planned - actual - released);
       const projected = actual + remaining;
       if (groupType === 'income') blendedIncome += projected;
       else if (groupType === 'expense') blendedExpense += projected;

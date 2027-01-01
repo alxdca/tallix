@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js';
-import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { DbClient } from '../db/index.js';
 import {
   accountBalances,
@@ -264,6 +264,7 @@ interface ItemWithMonthlyValues {
   slug: string;
   sortOrder: number;
   yearlyBudget: string;
+  releasedAmount: string;
   savingsAccountId?: number | null;
   monthlyValues?: MonthlyValueRecord[];
 }
@@ -272,7 +273,8 @@ interface ItemWithMonthlyValues {
 function formatItem(
   item: ItemWithMonthlyValues,
   transactionTotals: Map<string, number>,
-  savingsBalanceChanges: Map<string, number>
+  savingsBalanceChanges: Map<string, number>,
+  isExpense: boolean
 ): BudgetItem {
   const months: MonthlyValue[] = Array(12)
     .fill(null)
@@ -301,6 +303,7 @@ function formatItem(
     name: item.name,
     slug: item.slug,
     yearlyBudget: parseFloat(item.yearlyBudget || '0'),
+    releasedAmount: isExpense ? parseFloat(item.releasedAmount || '0') : 0,
     months,
   };
 }
@@ -390,8 +393,9 @@ function calculateExpectedTotals(
 
       const yearlyBudget = item.yearlyBudget || 0;
       if (yearlyBudget !== 0) {
-        const actualSpent = item.months.reduce((sum, m) => sum + (m?.actual || 0), 0);
-        const remaining = Math.max(0, yearlyBudget - actualSpent);
+        const actualSpent = item.months.reduce((sum, month) => sum.plus(month.actual), new Decimal(0));
+        // A late charge can consume previously released funds, never create a negative reserve.
+        const remaining = Decimal.max(0, new Decimal(yearlyBudget).minus(actualSpent).minus(item.releasedAmount));
         if (group.type === 'income') {
           totals.income = totals.income.plus(remaining);
         } else if (group.type === 'expense') {
@@ -470,7 +474,7 @@ export async function getBudgetDataForYear(
           // All savings items must be linked to a savings account
           !isSavingsGroup || (item.savingsAccountId !== null && activeSavingsAccountIds.has(item.savingsAccountId))
       )
-      .map((item) => formatItem(item, transactionTotals, savingsBalanceChanges));
+      .map((item) => formatItem(item, transactionTotals, savingsBalanceChanges, group.type === 'expense'));
 
     if (isSavingsGroup && visibleItems.length === 0) {
       return [];
@@ -494,6 +498,89 @@ export async function getBudgetDataForYear(
     initialBalance: parseFloat(budgetYear.initialBalance),
     groups: formattedGroups,
   };
+}
+
+export async function updateBudgetReleases(
+  tx: DbClient,
+  year: number,
+  budgetId: number,
+  action: 'release' | 'restore',
+  items: { id: number; amount: number }[]
+) {
+  if (
+    (action !== 'release' && action !== 'restore') ||
+    !Array.isArray(items) ||
+    items.length === 0 ||
+    items.some(
+      (item) =>
+        !Number.isSafeInteger(item?.id) ||
+        item.id <= 0 ||
+        !Number.isFinite(item.amount) ||
+        item.amount <= 0 ||
+        new Decimal(item.amount).decimalPlaces() > 2
+    ) ||
+    new Set(items.map((item) => item.id)).size !== items.length
+  ) {
+    throw new AppError(400, 'Invalid budget release', { code: 'INVALID_BUDGET_RELEASE' });
+  }
+
+  const budgetYear = await getBudgetYear(tx, year, budgetId);
+  if (!budgetYear) throw new AppError(404, 'Budget year not found');
+
+  // Lock in a consistent order before rechecking the entire year's variable expenses.
+  const expenses = await tx
+    .select({ id: budgetItems.id, planned: budgetItems.yearlyBudget, released: budgetItems.releasedAmount })
+    .from(budgetItems)
+    .innerJoin(budgetGroups, eq(budgetItems.groupId, budgetGroups.id))
+    .where(
+      and(
+        eq(budgetItems.yearId, budgetYear.id),
+        eq(budgetGroups.budgetId, budgetId),
+        eq(budgetGroups.type, 'expense'),
+        gt(action === 'release' ? budgetItems.yearlyBudget : budgetItems.releasedAmount, '0')
+      )
+    )
+    .orderBy(asc(budgetItems.id))
+    .for('update', { of: budgetItems });
+
+  const expected = new Map<number, Decimal>();
+  if (action === 'release') {
+    const actuals = await getTransactionTotals(tx, budgetYear.id, year);
+    const overspent: number[] = [];
+    for (const item of expenses) {
+      let unused = new Decimal(item.planned);
+      for (let month = 1; month <= 12; month++) {
+        unused = unused.minus(actuals.get(`${item.id}-${month}`) ?? 0);
+      }
+      if (unused.lt(0)) overspent.push(item.id);
+      expected.set(item.id, unused.minus(item.released));
+    }
+    if (overspent.length) {
+      throw new AppError(409, 'Resolve overspent variable expenses before releasing funds', {
+        code: 'BUDGET_RELEASE_OVERSPENT',
+        params: { itemIds: overspent },
+      });
+    }
+  } else {
+    // Restore the original release even when a late charge has consumed it.
+    for (const item of expenses) expected.set(item.id, new Decimal(item.released));
+  }
+
+  if (items.some(({ id, amount }) => !expected.get(id)?.equals(amount))) {
+    throw new AppError(409, 'Budget amounts have changed. Review the selection and try again.', {
+      code: 'BUDGET_RELEASE_STALE',
+    });
+  }
+
+  for (const { id, amount } of items) {
+    await tx
+      .update(budgetItems)
+      .set({
+        releasedAmount: action === 'restore' ? '0' : sql`${budgetItems.releasedAmount} + ${amount}`,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(budgetItems.id, id), eq(budgetItems.yearId, budgetYear.id)));
+  }
 }
 
 // Get budget summary for a year

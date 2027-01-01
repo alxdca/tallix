@@ -157,6 +157,17 @@ describe('budget spreadsheet month display', () => {
 });
 
 describe('available funds forecasts', () => {
+  it('removes released reserves from December without changing the original plan', () => {
+    const expenses = sections();
+    const item = expenses[0].groups[0].items[0];
+    item.yearlyBudget = 250;
+    item.releasedAmount = 150;
+    const container = renderSpreadsheet({ sections: expenses, year: 2027 });
+    // Of 250 planned, 65 was spent and 150 released, leaving 35 reserved.
+    expect(monthCells(container, '.end-of-month')[11].textContent).toBe(formatCurrency(1000 - 1200 - 35));
+    expect(container.querySelector('.item-row .budget')?.textContent).toBe(formatCurrency(1450));
+  });
+
   it('carries payment account interest from the budget into available funds once', () => {
     const income = sections('income');
     const item = income[0].groups[0].items[0];

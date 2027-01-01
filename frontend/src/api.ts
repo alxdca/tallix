@@ -279,6 +279,18 @@ export async function moveItem(itemId: number, groupId: number | null): Promise<
   await ensureOk(response, 'Failed to move item');
 }
 
+export async function updateBudgetReleases(
+  year: number,
+  action: 'release' | 'restore',
+  items: { id: number; amount: number }[]
+): Promise<void> {
+  const response = await authFetch(`${API_BASE}/budget/${year}/releases`, {
+    method: 'POST',
+    body: JSON.stringify({ action, items }),
+  });
+  await ensureOk(response, 'Failed to update budget releases');
+}
+
 export async function updateItem(
   id: number,
   data: {

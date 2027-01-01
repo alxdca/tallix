@@ -12,6 +12,7 @@ import {
   restoreAccountBalanceLink,
   setAccountBalance,
   shareBudget,
+  updateBudgetReleases,
 } from './api';
 
 function jsonResponse(body: unknown, init: ResponseInit = {}) {
@@ -36,6 +37,19 @@ afterEach(() => {
 });
 
 describe('budget api year routing', () => {
+  it('sends one release request for the active budget and preserves overspending errors', async () => {
+    localStorage.setItem(ACTIVE_BUDGET_KEY, '42');
+    const items = [{ id: 7, amount: 15.81 }];
+    const conflict = { code: 'BUDGET_RELEASE_OVERSPENT', params: { itemIds: [9] } };
+    fetchMock.mockResolvedValueOnce(jsonResponse(conflict, { status: 409 }));
+    await expect(updateBudgetReleases(2026, 'release', items)).rejects.toMatchObject({ status: 409, ...conflict });
+    expect(fetchMock).toHaveBeenCalledWith('/api/budget/2026/releases', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'release', items }),
+      headers: { 'Content-Type': 'application/json', 'X-Budget-Id': '42' },
+    });
+  });
+
   it('requests budget data for the provided year', async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ year: 2027, yearId: 77, initialBalance: 0, groups: [] }));
 

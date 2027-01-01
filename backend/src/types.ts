@@ -12,6 +12,7 @@ export interface BudgetItem {
   name: string;
   slug: string;
   yearlyBudget: number; // Budget for irregular/variable spending (in addition to monthly)
+  releasedAmount: number; // Stored limit. Late spending reduces its effect on the forecast.
   months: MonthlyValue[];
 }
 

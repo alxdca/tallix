@@ -17,6 +17,23 @@ Use the planning view to set:
 - Yearly budgets for irregular spending.
 - A clear view of remaining budget (with color cues).
 
+## Release unused variable budgets
+
+Open **Budget Planning** for the year you want to settle and choose **Release unused budgets**.
+If any expense category has spent more than its positive **Variable** amount, Tallix lists each
+overrun and blocks the entire release. Check the transactions or adjust the variable plan first.
+Monthly-only categories, income and savings are excluded from this check.
+
+Select the categories to release and review the projected year-end balance before confirming.
+For example, if you budgeted CHF 1,000 and spent CHF 750, releasing CHF 250 brings **Remaining**
+to zero and increases projected available funds by CHF 250. **Released** shows the portion
+still unused. Late expenses reduce it automatically. **Restore budgets** reserves the unused
+portion again, even when another category is over budget.
+
+Releasing money leaves your original plan, transactions and account balances intact. Record a
+transfer yourself if you move money to savings. Otherwise, [linked opening balances](accounts.md)
+already include the money left in your accounts. A new year starts with no releases.
+
 ## Funds summary
 
 The funds summary shows:

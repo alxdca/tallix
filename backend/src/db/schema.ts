@@ -121,6 +121,7 @@ export const budgetItems = pgTable(
     // Yearly budget for irregular/variable spending (e.g., vacations, restaurants)
     // This is in addition to monthly budgets - some items may have both
     yearlyBudget: decimal('yearly_budget', { precision: 12, scale: 2 }).notNull().default('0'),
+    releasedAmount: decimal('released_amount', { precision: 14, scale: 2 }).notNull().default('0'),
     // Link to savings account (payment method) - for auto-generated savings budget items
     savingsAccountId: integer('savings_account_id').references(() => paymentMethods.id, { onDelete: 'cascade' }),
     createdAt: timestamp('created_at').defaultNow().notNull(),

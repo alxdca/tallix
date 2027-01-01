@@ -3,6 +3,7 @@ import { useI18n } from '../contexts/I18nContext';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useFormatCurrency } from '../hooks/useFormatCurrency';
 import type { BudgetGroup, BudgetItem, GroupType } from '../types';
+import { getVariableBudget } from '../utils';
 import { budgetGroupName, budgetItemName } from '../utils/budgetLabels';
 import ConfirmDialog from './ConfirmDialog';
 
@@ -384,9 +385,9 @@ export default function BudgetPlayground({
     };
 
     // Calculate remaining yearly budgets for December projection
-    // Use original actuals to subtract variable spending that already happened
+    // A saved scenario may predate a release or restore. Use the live actuals and release limit.
     const initialItemMap = new Map<number, BudgetItem>();
-    for (const g of initialGroupsRef.current) {
+    for (const g of groups) {
       for (const item of g.items) {
         initialItemMap.set(item.id, item);
       }
@@ -398,11 +399,9 @@ export default function BudgetPlayground({
         (total, group) =>
           total +
           group.items.reduce((itemTotal, item) => {
-            const yearlyBudget = item.yearlyBudget || 0;
-            if (yearlyBudget === 0) return itemTotal;
             const orig = initialItemMap.get(item.id);
-            const actualSpent = orig ? orig.months.reduce((sum, m) => sum + m.actual, 0) : 0;
-            return itemTotal + Math.max(0, yearlyBudget - actualSpent);
+            const scenario = orig ? { ...orig, yearlyBudget: item.yearlyBudget } : item;
+            return itemTotal + Math.max(0, getVariableBudget(scenario).remaining);
           }, 0),
         0
       );
@@ -433,7 +432,7 @@ export default function BudgetPlayground({
     }
 
     return { startOfMonth, endOfMonth };
-  }, [sections, localInitialBalance]);
+  }, [sections, localInitialBalance, groups]);
 
   return (
     <div className="budget-planning-container">

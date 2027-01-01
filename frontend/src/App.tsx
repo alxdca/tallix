@@ -29,7 +29,7 @@ import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { I18nProvider, useI18n } from './contexts/I18nContext';
 import { SettingsProvider } from './contexts/SettingsContext';
 import type { BudgetData, BudgetSummary } from './types';
-import { organizeBudgetData } from './utils';
+import { getVariableBudget, organizeBudgetData } from './utils';
 import { getErrorMessage } from './utils/errorMessages';
 import { logger } from './utils/logger';
 
@@ -151,11 +151,7 @@ function AppContent() {
           section.monthlyExpected += expected;
         }
 
-        const yearlyBudget = item.yearlyBudget || 0;
-        if (yearlyBudget > 0) {
-          const actualSpent = item.months.reduce((sum, month) => sum + (month?.actual || 0), 0);
-          section.yearlyRemaining += Math.max(0, yearlyBudget - actualSpent);
-        }
+        section.yearlyRemaining += Math.max(0, getVariableBudget(item).remaining);
       }
     }
 
@@ -448,7 +444,9 @@ function AppContent() {
       case 'budget-planning':
         return protectReadOnly(
           <BudgetPlanning
+            key={`${activeBudgetId}-${currentYear}`}
             year={currentYear}
+            remainingBalance={summary?.remainingBalance}
             groups={budgetData?.groups || []}
             months={months}
             onDataChanged={refreshData}

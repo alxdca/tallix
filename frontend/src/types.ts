@@ -12,6 +12,7 @@ export interface BudgetItem {
   name: string;
   slug: string;
   yearlyBudget: number; // Budget for irregular/variable spending (in addition to monthly)
+  releasedAmount?: number; // Release limit before accounting for late expenses
   months: MonthlyValue[];
 }
 

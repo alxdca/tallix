@@ -83,6 +83,14 @@ export function formatCurrency(value: number, showZero = false, decimalSeparator
   return value < 0 ? `-${formatted}` : formatted;
 }
 
+// Work in cents so exact spending never produces a false overspend.
+export function getVariableBudget(item: BudgetItem) {
+  const spentCents = item.months.reduce((total, month) => total + Math.round(month.actual * 100), 0);
+  const unused = item.yearlyBudget > 0 ? Math.round(item.yearlyBudget * 100) - spentCents : 0;
+  const released = Math.min(Math.max(0, unused), Math.round((item.releasedAmount ?? 0) * 100));
+  return { spent: spentCents / 100, released: released / 100, remaining: (unused - released) / 100 };
+}
+
 // Calculate annual totals for an item
 export function calculateAnnualTotals(months: MonthlyValue[]): AnnualTotals {
   return months.reduce(
